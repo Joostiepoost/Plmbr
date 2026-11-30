@@ -24,8 +24,8 @@ No textbook exercises or score extracts are copied into the platform. Exercises 
 | 15 | IJzerman, *Harmony, Counterpoint, Partimento* (OUP 2018) | Drive | text | partial (front) | Partimento/schemata; keyboard realization (later) |
 | 16 | Gauldin, *Harmonic Practice in Tonal Music* (700 pp.) | OneDrive AP | scan → OCR (eng) | indexed | English reference; part-writing summaries |
 | 17 | Gauldin, *18th-Century Counterpoint* | Drive | text | partial | Counterpoint strand |
-| 18 | Gauldin, *16th-Century Counterpoint* | OneDrive AP | scan → OCR (eng) | in progress | Species basics (optional) |
-| 19 | P. Schubert, *Modal Counterpoint* | OneDrive AP | scan → OCR (eng) | in progress | Species basics (optional) |
+| 18 | Gauldin, *16th-Century Counterpoint* | OneDrive AP | scan → OCR (eng) | indexed | Species basics (optional) |
+| 19 | P. Schubert, *Modal Counterpoint* | OneDrive AP | scan → OCR (eng) | indexed | Species basics (optional) |
 | 20 | de la Motte, *Harmonielehre* / *Kontrapunkt* | Drive | text | partial (blurbs) | Style-historical framing |
 | 21 | **Belkin, *Musical Composition: Craft and Art*** | Drive + OneDrive | text | partial (ch. 1–3 via proposal) | Composition strand (motive, phrase, singing) |
 | 22 | **Project proposal v0.1** (22 pp.) | upload | text | **deep** | Baseline for the working doc |
