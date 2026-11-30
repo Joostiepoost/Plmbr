@@ -99,7 +99,7 @@ export const RULES: RuleRecord[] = [
     sources: [
       { source: "geurickx-1", loc: "p. 4" },
       { source: "kemme", loc: "sheet 3" },
-      { source: "geurickx-1", loc: "p. 92 (slotakkoord onvolledig)" },
+      { source: "geurickx-1", loc: "p. 94 (slotakkoord onvolledig)" },
     ],
     introducedIn: "U1",
   },
@@ -237,7 +237,7 @@ export const RULES: RuleRecord[] = [
       { source: "geurickx-1", loc: "p. 29–30" },
       { source: "weytjens", loc: "RP p. 7–8" },
     ],
-    introducedIn: "U3",
+    introducedIn: "U4",
   },
   {
     id: "progression.v-iv",
