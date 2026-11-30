@@ -1,0 +1,497 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { type Pitch, type Voice, VOICES, keyLabel, numeralLabel, parsePitch, pitchLabel, pitchToString } from "@plmbr/music-core";
+import {
+  type Diagnostic,
+  type Lang,
+  type Severity,
+  PROFILES,
+  PROFILES_BY_ID,
+  RULES,
+  RULES_BY_ID,
+  SOURCES,
+  check,
+  solve,
+  summarize,
+} from "@plmbr/rules";
+import { EXERCISES, EXERCISES_BY_ID, UNITS, type Exercise, type Realization, emptyRealization, givenMask, toChorale, toTask } from "@plmbr/content";
+import { Score } from "./Score";
+import { Editor } from "./Editor";
+import { play, stop } from "./audio";
+import { tr } from "./i18n";
+
+type Mode = "practice" | "live" | "exam";
+type StoredWork = { real: Record<Voice, (string | null)[]>; labels: (string | null)[] };
+interface Store {
+  lang: Lang;
+  mode: Mode;
+  current: string;
+  profiles: Record<string, string>;
+  work: Record<string, StoredWork>;
+}
+
+const STORAGE_KEY = "plmbr.workshop.v1";
+
+function loadStore(): Store {
+  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", current: EXERCISES[0]!.id, profiles: {}, work: {} };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const s = JSON.parse(raw) as Store;
+    if (!EXERCISES_BY_ID[s.current]) s.current = fallback.current;
+    return { ...fallback, ...s };
+  } catch {
+    return fallback;
+  }
+}
+
+function decode(ex: Exercise, w?: StoredWork): { real: Realization; labels: (string | null)[] } {
+  const real = emptyRealization(ex);
+  const labels = ex.events.map(() => null as string | null);
+  if (!w) return { real, labels };
+  for (const v of VOICES)
+    w.real[v]?.forEach((s, i) => {
+      if (s && i < ex.events.length) {
+        try {
+          real[v][i] = parsePitch(s);
+        } catch {
+          /* ignore corrupt entry */
+        }
+      }
+    });
+  w.labels?.forEach((l, i) => {
+    if (i < labels.length) labels[i] = l;
+  });
+  return { real, labels };
+}
+
+function encode(real: Realization, labels: (string | null)[]): StoredWork {
+  const r = {} as StoredWork["real"];
+  for (const v of VOICES) r[v] = real[v].map((p) => (p ? pitchToString(p) : null));
+  return { real: r, labels };
+}
+
+const SEVERITY_ICON: Record<Severity, string> = { error: "■", warning: "▲", suggestion: "●", alternative: "✓" };
+
+function worst(list: Severity[]): Severity | undefined {
+  for (const s of ["error", "warning"] as Severity[]) if (list.includes(s)) return s;
+  return undefined;
+}
+
+export function App() {
+  const [store, setStore] = useState<Store>(loadStore);
+  const { lang, mode } = store;
+  const ex = EXERCISES_BY_ID[store.current]!;
+  const profile = PROFILES_BY_ID[store.profiles[ex.id] ?? ex.profile]!;
+  const { real, labels } = useMemo(() => decode(ex, store.work[ex.id]), [ex, store.work]);
+  const [selected, setSelected] = useState<number | null>(0);
+  const [playing, setPlaying] = useState<number | null>(null);
+  const [checked, setChecked] = useState<Diagnostic[] | null>(null);
+  const [stale, setStale] = useState(false);
+  const [hintIndex, setHintIndex] = useState<number | null>(null);
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [showRules, setShowRules] = useState(false);
+  const [solution, setSolution] = useState<ReturnType<typeof solve> | null>(null);
+  const [muted, setMuted] = useState<Partial<Record<Voice, boolean>>>({});
+  const [bpm, setBpm] = useState(72);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    } catch {
+      /* storage unavailable (private mode / sandbox): work stays in memory */
+    }
+  }, [store]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  // Reset transient state when changing exercise or profile.
+  useEffect(() => {
+    stop();
+    setChecked(null);
+    setStale(false);
+    setHintIndex(null);
+    setSolution(null);
+    setOpen({});
+    setSelected(0);
+  }, [ex.id, profile.id]);
+
+  const given = useMemo(() => givenMask(ex), [ex]);
+  const chorale = useMemo(() => toChorale(ex, real, labels), [ex, real, labels]);
+  const live = useMemo(() => check(chorale, profile, { sopranoGiven: ex.mode === "given-soprano" }), [chorale, profile, ex.mode]);
+  const diagnostics: Diagnostic[] | null = mode === "live" ? live.diagnostics : checked;
+
+  const update = useCallback(
+    (fn: (r: Realization, l: (string | null)[]) => void) => {
+      const r: Realization = { S: [...real.S], A: [...real.A], T: [...real.T], B: [...real.B] };
+      const l = [...labels];
+      fn(r, l);
+      setStore((s) => ({ ...s, work: { ...s.work, [ex.id]: encode(r, l) } }));
+      if (checked) setStale(true);
+      setHintIndex(null);
+    },
+    [real, labels, ex.id, checked],
+  );
+
+  const runCheck = () => {
+    setChecked(live.diagnostics);
+    setStale(false);
+    setHintIndex(null);
+    setOpen({});
+  };
+
+  const { noteMarks, columnMarks } = useMemo(() => {
+    const nm = new Map<string, Severity>();
+    const cm = new Map<number, Severity>();
+    if (!diagnostics || (mode === "exam" && !checked)) return { noteMarks: nm, columnMarks: cm };
+    const relevant = diagnostics.filter((d) => d.ruleId !== "task.complete" && (d.severity === "error" || d.severity === "warning"));
+    for (const d of relevant) {
+      for (const i of d.slices) {
+        cm.set(i, worst([cm.get(i)!, d.severity].filter(Boolean) as Severity[])!);
+        for (const v of d.voices) {
+          const k = `${i}-${v}`;
+          nm.set(k, worst([nm.get(k)!, d.severity].filter(Boolean) as Severity[])!);
+        }
+      }
+    }
+    return { noteMarks: nm, columnMarks: cm };
+  }, [diagnostics, mode, checked]);
+
+  const numeralOptions = useMemo(() => {
+    const out: string[] = [];
+    for (const degree of profile.vocab.degrees) for (const inversion of profile.vocab.inversions) out.push(numeralLabel({ degree, inversion, seventh: false }));
+    return out;
+  }, [profile]);
+  const givenNumerals = ex.events.map((e) => (e.showNumeral && e.n ? e.n : null));
+  const scoreNumerals = ex.events.map((e, i) => (e.showNumeral && e.n ? e.n : ex.labelNumerals ? (labels[i] ?? null) : null));
+
+  const counts = diagnostics ? summarize(diagnostics) : null;
+  const incomplete = diagnostics?.filter((d) => d.ruleId === "task.complete").length ?? 0;
+  const firstHintable = diagnostics?.findIndex((d) => (d.severity === "error" || d.severity === "warning") && d.ruleId !== "task.complete") ?? -1;
+
+  const exStatus = (e: Exercise): "notStarted" | "inProgress" | "clean" => {
+    const w = store.work[e.id];
+    if (!w || !Object.values(w.real).some((col) => col.some(Boolean))) return "notStarted";
+    const d = decode(e, w);
+    const p = PROFILES_BY_ID[store.profiles[e.id] ?? e.profile]!;
+    const r = check(toChorale(e, d.real, d.labels), p);
+    return r.diagnostics.some((x) => x.severity === "error") ? "inProgress" : "clean";
+  };
+
+  const locus = (d: Diagnostic) => {
+    const chords = d.slices.map((i) => i + 1).join("→");
+    const vs = tr(lang, "voiceNames").split(",");
+    const voices = d.voices.map((v) => vs[VOICES.indexOf(v)]).join(", ");
+    return `${tr(lang, "chordN")} ${chords}${voices ? ` · ${voices}` : ""}`;
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo" aria-hidden="true">P</span>
+          <div>
+            <div className="brand-name">Plmbr · {tr(lang, "appName")}</div>
+            <div className="brand-sub">{tr(lang, "tagline")}</div>
+          </div>
+        </div>
+        <div className="topbar-controls">
+          <label>
+            <span>{tr(lang, "mode")}</span>
+            <select value={mode} onChange={(e) => setStore((s) => ({ ...s, mode: e.target.value as Mode }))}>
+              <option value="practice">{tr(lang, "modePractice")}</option>
+              <option value="live">{tr(lang, "modeLive")}</option>
+              <option value="exam">{tr(lang, "modeExam")}</option>
+            </select>
+          </label>
+          <label>
+            <span>{tr(lang, "profile")}</span>
+            <select value={profile.id} onChange={(e) => setStore((s) => ({ ...s, profiles: { ...s.profiles, [ex.id]: e.target.value } }))}>
+              {PROFILES.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name[lang]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="btn ghost" onClick={() => setShowRules(true)}>
+            {tr(lang, "rules")}
+          </button>
+          <div className="lang" role="group" aria-label="Language">
+            {(["nl", "en"] as Lang[]).map((l) => (
+              <button key={l} type="button" aria-pressed={lang === l} className={lang === l ? "on" : ""} onClick={() => setStore((s) => ({ ...s, lang: l }))}>
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="layout">
+        <nav className="sidebar" aria-label={tr(lang, "exercises")}>
+          {UNITS.filter((u) => EXERCISES.some((e) => e.unit === u.id)).map((u) => (
+            <section key={u.id}>
+              <h2>
+                <span className="unit-id">{u.id}</span> {u.title[lang]}
+              </h2>
+              <ul>
+                {EXERCISES.filter((e) => e.unit === u.id).map((e) => {
+                  const st = exStatus(e);
+                  return (
+                    <li key={e.id}>
+                      <button
+                        type="button"
+                        className={`ex-link ${e.id === ex.id ? "is-current" : ""}`}
+                        aria-current={e.id === ex.id ? "page" : undefined}
+                        onClick={() => setStore((s) => ({ ...s, current: e.id }))}
+                      >
+                        <span className={`dot dot-${st}`} aria-label={`${tr(lang, "status")}: ${tr(lang, st)}`} />
+                        <span>{e.title[lang]}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          <p className="saved">{tr(lang, "saved")}</p>
+        </nav>
+
+        <main className="main">
+          <div className="task">
+            <div className="task-meta">
+              <span className="pill">{ex.unit}</span>
+              <span className="pill">
+                {tr(lang, "key")}: {keyLabel(chorale.key, lang)}
+              </span>
+              <span className="pill">
+                {ex.meter[0]}/{ex.meter[1]}
+              </span>
+            </div>
+            <h1>{ex.title[lang]}</h1>
+            <p className="instructions">{ex.instructions[lang]}</p>
+            <p className="basis">
+              {tr(lang, "basis")}: {ex.basis.map((b) => `${SOURCES[b.source].short} ${b.loc}`).join(" · ")}
+            </p>
+          </div>
+
+          <section className="card" aria-label={tr(lang, "yourScore")}>
+            <div className="toolbar">
+              {playing === null ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => play(chorale, { bpm, muted, from: 0, onSlice: setPlaying })}
+                >
+                  ▶ {tr(lang, "listen")}
+                </button>
+              ) : (
+                <button type="button" className="btn primary" onClick={() => stop()}>
+                  ■ {tr(lang, "stop")}
+                </button>
+              )}
+              <div className="mutes" role="group" aria-label={tr(lang, "mute")}>
+                {VOICES.map((v) => (
+                  <button key={v} type="button" aria-pressed={!muted[v]} className={muted[v] ? "off" : "on"} onClick={() => setMuted((m) => ({ ...m, [v]: !m[v] }))}>
+                    {v}
+                  </button>
+                ))}
+              </div>
+              <label className="tempo">
+                <span>{tr(lang, "tempo")}</span>
+                <input type="range" min={40} max={132} value={bpm} onChange={(e) => setBpm(Number(e.target.value))} />
+                <span>{bpm}</span>
+              </label>
+              <span className="spacer" />
+              <button type="button" className="btn" onClick={() => update((r, l) => {
+                for (const v of VOICES) r[v] = r[v].map(() => null);
+                l.fill(null);
+              })}>
+                {tr(lang, "clear")}
+              </button>
+              <button type="button" className="btn primary" onClick={runCheck}>
+                ✓ {tr(lang, "check")}
+              </button>
+            </div>
+
+            <div className="score-wrap">
+              <Score
+                chorale={chorale}
+                given={given}
+                numerals={scoreNumerals}
+                noteMarks={noteMarks}
+                columnMarks={columnMarks}
+                selected={selected}
+                playing={playing}
+                onSelect={setSelected}
+                label={`${ex.title[lang]} — ${keyLabel(chorale.key, lang)}`}
+              />
+            </div>
+
+            <Editor
+              lang={lang}
+              keySig={chorale.key}
+              profile={profile}
+              n={ex.events.length}
+              values={Object.fromEntries(VOICES.map((v) => [v, chorale.slices.map((sl) => sl.pitches[v])])) as Record<Voice, (Pitch | null)[]>}
+              given={given}
+              labels={ex.labelNumerals ? labels : null}
+              numeralOptions={numeralOptions}
+              givenNumerals={givenNumerals}
+              marks={noteMarks}
+              selected={selected}
+              onSelect={setSelected}
+              onChange={(v, i, p) => update((r) => {
+                r[v][i] = p;
+              })}
+              onLabel={(i, lab) => update((_, l) => {
+                l[i] = lab;
+              })}
+            />
+            <p className="help">{tr(lang, "keyboardHelp")}</p>
+          </section>
+
+          <section className="card feedback" aria-live="polite" aria-label={tr(lang, "feedback")}>
+            <div className="feedback-head">
+              <h2>{tr(lang, "feedback")}</h2>
+              {counts && (
+                <div className="counts">
+                  {(["error", "warning", "suggestion", "alternative"] as Severity[]).map((s) => (
+                    <span key={s} className={`count sev-${s}`}>
+                      <span aria-hidden="true">{SEVERITY_ICON[s]}</span> {counts[s] - (s === "error" ? incomplete : 0)} {tr(lang, s)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <span className="spacer" />
+              {mode !== "exam" && diagnostics && firstHintable >= 0 && (
+                <button type="button" className="btn" onClick={() => setHintIndex(firstHintable)}>
+                  💡 {tr(lang, "hint")}
+                </button>
+              )}
+              {mode !== "exam" && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setSolution((s) => (s ? null : solve(toTask(ex), profile, { maxSolutions: 1, nodeLimit: 300_000 })))}
+                >
+                  {solution ? tr(lang, "hideSolution") : tr(lang, "showSolution")}
+                </button>
+              )}
+            </div>
+            {!diagnostics && <p className="muted">{mode === "exam" ? tr(lang, "examLocked") : tr(lang, "checkPrompt")}</p>}
+            {stale && mode !== "live" && <p className="muted stale">↻ {tr(lang, "checkPrompt")}</p>}
+            {hintIndex !== null && diagnostics?.[hintIndex] && (
+              <div className="hint">
+                <strong>💡 {locus(diagnostics[hintIndex])}</strong>
+                <p>{diagnostics[hintIndex].hint?.[lang] ?? RULES_BY_ID[diagnostics[hintIndex].ruleId]?.name[lang]}</p>
+                <p className="muted">{tr(lang, "hintsIntro")}</p>
+              </div>
+            )}
+            {diagnostics && counts && counts.error - incomplete === 0 && counts.warning === 0 && incomplete === 0 && (
+              <p className="all-good">✓ {tr(lang, "allGood")}</p>
+            )}
+            {diagnostics && incomplete > 0 && (
+              <p className="muted">
+                {incomplete} × {RULES_BY_ID["task.complete"]!.name[lang].toLowerCase()}
+              </p>
+            )}
+            {diagnostics && (
+              <ul className="diag-list">
+                {diagnostics
+                  .map((d, idx) => ({ d, idx }))
+                  .filter(({ d }) => d.ruleId !== "task.complete")
+                  .map(({ d, idx }) => {
+                    const rule = RULES_BY_ID[d.ruleId]!;
+                    return (
+                      <li key={idx} className={`diag sev-${d.severity}`}>
+                        <button type="button" className="diag-loc" onClick={() => setSelected(d.slices[d.slices.length - 1] ?? 0)}>
+                          <span className="sev-badge">
+                            <span aria-hidden="true">{SEVERITY_ICON[d.severity]}</span> {tr(lang, d.severity)}
+                          </span>
+                          <span className="loc">{locus(d)}</span>
+                        </button>
+                        <div className="diag-body">
+                          <p>{d.message[lang]}</p>
+                          {mode !== "exam" && (
+                            <button type="button" className="link" aria-expanded={!!open[idx]} onClick={() => setOpen((o) => ({ ...o, [idx]: !o[idx] }))}>
+                              {tr(lang, "why")}
+                            </button>
+                          )}
+                          {open[idx] && (
+                            <div className="why">
+                              <p>
+                                <strong>{rule.name[lang]}.</strong> {rule.rationale[lang]}
+                              </p>
+                              <p className="muted">
+                                {tr(lang, "sources")}: {rule.sources.map((s) => `${SOURCES[s.source].short}, ${s.loc}${s.note ? ` (${s.note})` : ""}`).join("; ")}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
+          </section>
+
+          {solution && (
+            <section className="card">
+              <h2>{tr(lang, "showSolution")}</h2>
+              {solution.solutions[0] ? (
+                <>
+                  <p className="muted">{tr(lang, "solutionNote")}</p>
+                  <div className="toolbar">
+                    <button type="button" className="btn" onClick={() => play(solution.solutions[0]!, { bpm, muted, onSlice: () => undefined })}>
+                      ▶ {tr(lang, "listen")}
+                    </button>
+                  </div>
+                  <div className="score-wrap">
+                    <Score chorale={solution.solutions[0]} label={tr(lang, "showSolution")} numerals={solution.solutions[0].slices.map((s) => (s.chord ? numeralLabel(s.chord) : null))} />
+                  </div>
+                  <p className="muted mono">
+                    {solution.solutions[0].slices.map((s) => VOICES.map((v) => (s.pitches[v] ? pitchLabel(s.pitches[v]!) : "·")).join(" ")).join("  |  ")}
+                  </p>
+                </>
+              ) : (
+                <p>{tr(lang, "noSolution")}</p>
+              )}
+            </section>
+          )}
+        </main>
+      </div>
+
+      {showRules && (
+        <div className="modal-backdrop" role="presentation" onClick={() => setShowRules(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2 id="rules-title">{tr(lang, "rules")}</h2>
+              <button type="button" className="btn" onClick={() => setShowRules(false)} autoFocus>
+                {tr(lang, "close")}
+              </button>
+            </div>
+            <div className="profile-box">
+              <h3>{profile.name[lang]}</h3>
+              <p>{profile.description[lang]}</p>
+              <p className="muted">
+                {VOICES.map((v, i) => `${tr(lang, "voiceNames").split(",")[i]} ${pitchLabel(profile.ranges[v].low)}–${pitchLabel(profile.ranges[v].high)}`).join(" · ")}
+              </p>
+            </div>
+            <ul className="rule-list">
+              {RULES.filter((r) => profile.overrides[r.id] !== "off").map((r) => (
+                <li key={r.id}>
+                  <h3>{r.name[lang]}</h3>
+                  <p>{r.rationale[lang]}</p>
+                  <p className="muted">
+                    {r.sources.map((s) => `${SOURCES[s.source].short}, ${s.loc}`).join("; ")} · <code>{r.id}</code>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
