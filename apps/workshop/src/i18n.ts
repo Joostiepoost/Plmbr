@@ -39,8 +39,8 @@ const STRINGS = {
   alternative: { en: "Accepted alternative", nl: "Toegelaten alternatief" },
   empty: { en: "—", nl: "—" },
   keyboardHelp: {
-    en: "Select a cell and use ↑/↓ to move by step, Shift+↑/↓ for an octave, letters A–G to pick a note, + / − for sharp/flat, Delete to clear, ←/→ to change chord.",
-    nl: "Kies een cel en gebruik ↑/↓ per toonladdertrap, Shift+↑/↓ per octaaf, letters A–G voor een noot, + / − voor kruis/mol, Delete om te wissen, ←/→ naar een ander akkoord.",
+    en: "Choose a voice, then click on the staff: only the notes you may use light up. Click a note again to remove it. Keyboard: 1–4 or S/A/T/B choose the voice, ←/→ the chord, ↑/↓ the next allowed note, Delete clears.",
+    nl: "Kies een stem en klik dan op de notenbalk: enkel de toegelaten noten lichten op. Klik opnieuw op een noot om ze te wissen. Toetsenbord: 1–4 of S/A/T/B kiest de stem, ←/→ het akkoord, ↑/↓ de volgende toegelaten noot, Delete wist.",
   },
   voiceNames: { en: "Soprano,Alto,Tenor,Bass", nl: "Sopraan,Alt,Tenor,Bas" },
   basis: { en: "Method basis", nl: "Methodische basis" },
@@ -60,6 +60,12 @@ const STRINGS = {
   grandStaff: { en: "Grand staff", nl: "Pianosysteem" },
   choralStaves: { en: "Choir (4 staves)", nl: "Koor (4 notenbalken)" },
   chordTonesOnly: { en: "Only offer notes of the chord", nl: "Enkel akkoordnoten aanbieden" },
+  editVoice: { en: "Write in", nl: "Schrijf in" },
+  voiceGiven: { en: "given", nl: "gegeven" },
+  themeDark: { en: "Dark", nl: "Donker" },
+  themeLight: { en: "Light", nl: "Licht" },
+  theme: { en: "Appearance", nl: "Weergave" },
+  removed: { en: "removed", nl: "gewist" },
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

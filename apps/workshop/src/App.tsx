@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass } from "@plmbr/music-core";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, midi, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass } from "@plmbr/music-core";
 import {
   type Diagnostic,
   type Lang,
@@ -15,7 +15,8 @@ import {
   summarize,
 } from "@plmbr/rules";
 import { EXERCISES, EXERCISES_BY_ID, UNITS, type Exercise, type Realization, emptyRealization, givenMask, toChorale, toTask } from "@plmbr/content";
-import { Score } from "./Score";
+import { Score, type Entry, type Theme } from "./Score";
+import { choicesFor, stepChoice } from "./pitchChoices";
 import { Editor } from "./Editor";
 import { play, stop } from "./audio";
 import { tr } from "./i18n";
@@ -28,6 +29,7 @@ interface Store {
   /** Pitch menus offer only tones of the chord(s) still possible in that column. */
   chordTonesOnly: boolean;
   notation: "grand" | "choral";
+  theme: Theme;
   current: string;
   profiles: Record<string, string>;
   work: Record<string, StoredWork>;
@@ -36,7 +38,7 @@ interface Store {
 const STORAGE_KEY = "plmbr.workshop.v1";
 
 function loadStore(): Store {
-  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", chordTonesOnly: true, notation: "grand", current: EXERCISES[0]!.id, profiles: {}, work: {} };
+  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", chordTonesOnly: true, notation: "grand", theme: "dark", current: EXERCISES[0]!.id, profiles: {}, work: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
@@ -97,6 +99,8 @@ export function App() {
   const [solution, setSolution] = useState<ReturnType<typeof solve> | null>(null);
   const [muted, setMuted] = useState<Partial<Record<Voice, boolean>>>({});
   const [bpm, setBpm] = useState(72);
+  const [activeVoice, setActiveVoice] = useState<Voice | null>(null);
+  const [announce, setAnnounce] = useState("");
 
   useEffect(() => {
     try {
@@ -108,6 +112,9 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = store.theme;
+  }, [store.theme]);
 
   // Reset transient state when changing exercise or profile.
   useEffect(() => {
@@ -121,6 +128,10 @@ export function App() {
   }, [ex.id, profile.id]);
 
   const given = useMemo(() => givenMask(ex), [ex]);
+  const editable = useMemo(() => VOICES.filter((v) => given[v].some((g) => !g)), [given]);
+  useEffect(() => {
+    setActiveVoice((cur) => (cur && editable.includes(cur) ? cur : (editable[0] ?? null)));
+  }, [editable]);
   const chorale = useMemo(() => toChorale(ex, real, labels), [ex, real, labels]);
   const live = useMemo(() => check(chorale, profile, { sopranoGiven: ex.mode === "given-soprano" }), [chorale, profile, ex.mode]);
   const diagnostics: Diagnostic[] | null = mode === "live" ? live.diagnostics : checked;
@@ -189,6 +200,69 @@ export function App() {
     });
   }, [store.chordTonesOnly, chorale, profile]);
 
+  const voiceNames = tr(lang, "voiceNames").split(",");
+  const values = useMemo(
+    () => Object.fromEntries(VOICES.map((v) => [v, chorale.slices.map((sl) => sl.pitches[v])])) as Record<Voice, (Pitch | null)[]>,
+    [chorale],
+  );
+  const optionsFor = useCallback(
+    (v: Voice, i: number): Pitch[] | null => (given[v][i] ? null : choicesFor(chorale.key, profile, v, allowed?.[i]?.[v])),
+    [given, chorale.key, profile, allowed],
+  );
+  const setNote = useCallback(
+    (v: Voice, i: number, p: Pitch | null) => {
+      update((r) => {
+        r[v][i] = p;
+      });
+      setAnnounce(`${voiceNames[VOICES.indexOf(v)]}, ${tr(lang, "chordN").toLowerCase()} ${i + 1}: ${p ? pitchLabel(p) : tr(lang, "removed")}`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [update, lang],
+  );
+  const entry: Entry | null = useMemo(() => {
+    if (!activeVoice) return null;
+    const v = activeVoice;
+    return {
+      voice: v,
+      options: chorale.slices.map((_, i) => optionsFor(v, i)),
+      current: values[v],
+      onPick: (i, p) => setNote(v, i, p),
+      describe: (i, p) => `${voiceNames[VOICES.indexOf(v)]}, ${tr(lang, "chordN").toLowerCase()} ${i + 1}: ${pitchLabel(p)}`,
+      outOfRange: (p) => midi(p) < midi(profile.ranges[v].low) || midi(p) > midi(profile.ranges[v].high),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeVoice, chorale, optionsFor, values, setNote, lang, profile]);
+
+  const onScoreKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const n = ex.events.length;
+    const i = selected ?? 0;
+    const k = e.key.toLowerCase();
+    const voiceKey = ({ "1": "S", "2": "A", "3": "T", "4": "B", s: "S", a: "A", t: "T", b: "B" } as Record<string, Voice>)[k];
+    if (voiceKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (editable.includes(voiceKey)) setActiveVoice(voiceKey);
+      e.preventDefault();
+      return;
+    }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      setSelected(Math.max(0, Math.min(n - 1, i + (e.key === "ArrowRight" ? 1 : -1))));
+      return;
+    }
+    if (!activeVoice) return;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const opts = optionsFor(activeVoice, i);
+      if (!opts) return;
+      const p = stepChoice(opts, values[activeVoice][i] ?? null, e.key === "ArrowUp" ? 1 : -1, profile, activeVoice);
+      if (p) setNote(activeVoice, i, p);
+      return;
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && !given[activeVoice][i]) {
+      e.preventDefault();
+      setNote(activeVoice, i, null);
+    }
+  };
+
   const counts = diagnostics ? summarize(diagnostics) : null;
   const incomplete = diagnostics?.filter((d) => d.ruleId === "task.complete").length ?? 0;
   const firstHintable = diagnostics?.findIndex((d) => (d.severity === "error" || d.severity === "warning") && d.ruleId !== "task.complete") ?? -1;
@@ -241,6 +315,13 @@ export function App() {
           <button type="button" className="btn ghost" onClick={() => setShowRules(true)}>
             {tr(lang, "rules")}
           </button>
+          <div className="lang" role="group" aria-label={tr(lang, "theme")}>
+            {(["dark", "light"] as Theme[]).map((t) => (
+              <button key={t} type="button" aria-pressed={store.theme === t} className={store.theme === t ? "on" : ""} onClick={() => setStore((s) => ({ ...s, theme: t }))}>
+                {t === "dark" ? "☾" : "☀"} {tr(lang, t === "dark" ? "themeDark" : "themeLight")}
+              </button>
+            ))}
+          </div>
           <div className="lang" role="group" aria-label="Language">
             {(["nl", "en"] as Lang[]).map((l) => (
               <button key={l} type="button" aria-pressed={lang === l} className={lang === l ? "on" : ""} onClick={() => setStore((s) => ({ ...s, lang: l }))}>
@@ -315,6 +396,7 @@ export function App() {
                 </button>
               )}
               <div className="mutes" role="group" aria-label={tr(lang, "mute")}>
+                <span className="mutes-label" aria-hidden="true">🔈</span>
                 {VOICES.map((v) => (
                   <button key={v} type="button" aria-pressed={!muted[v]} className={muted[v] ? "off" : "on"} onClick={() => setMuted((m) => ({ ...m, [v]: !m[v] }))}>
                     {v}
@@ -338,8 +420,31 @@ export function App() {
               </button>
             </div>
 
-            <div className="score-wrap">
+            <div className="voice-pick" role="group" aria-label={tr(lang, "editVoice")}>
+              <span className="voice-pick-label">{tr(lang, "editVoice")}:</span>
+              {VOICES.map((v, vi) => {
+                const can = editable.includes(v);
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    disabled={!can}
+                    aria-pressed={activeVoice === v}
+                    className={`voice-btn ${activeVoice === v ? "on" : ""}`}
+                    onClick={() => setActiveVoice(v)}
+                    title={can ? `${vi + 1} · ${v}` : tr(lang, "voiceGiven")}
+                  >
+                    <span className="voice-key">{vi + 1}</span> {voiceNames[vi]}
+                    {!can && <span className="voice-given"> · {tr(lang, "voiceGiven")}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="score-wrap" tabIndex={0} onKeyDown={onScoreKey} aria-describedby="entry-help">
               <Score
+                theme={store.theme}
+                entry={entry}
                 chorale={chorale}
                 given={given}
                 numerals={scoreNumerals}
@@ -355,25 +460,25 @@ export function App() {
 
             <Editor
               lang={lang}
-              keySig={chorale.key}
-              profile={profile}
               n={ex.events.length}
-              values={Object.fromEntries(VOICES.map((v) => [v, chorale.slices.map((sl) => sl.pitches[v])])) as Record<Voice, (Pitch | null)[]>}
+              values={values}
               given={given}
               labels={ex.labelNumerals ? labels : null}
               numeralOptions={numeralOptions}
               givenNumerals={givenNumerals}
               marks={noteMarks}
-              allowed={allowed}
               selected={selected}
+              activeVoice={activeVoice}
+              onFocusCell={(v, i) => {
+                setActiveVoice(v);
+                setSelected(i);
+              }}
               onSelect={setSelected}
-              onChange={(v, i, p) => update((r) => {
-                r[v][i] = p;
-              })}
               onLabel={(i, lab) => update((_, l) => {
                 l[i] = lab;
               })}
             />
+            <p className="sr-only" aria-live="polite">{announce}</p>
             <div className="view-opts">
               <div className="seg" role="group" aria-label={tr(lang, "notation")}>
                 {(["grand", "choral"] as const).map((n) => (
@@ -387,7 +492,7 @@ export function App() {
                 <span>{tr(lang, "chordTonesOnly")}</span>
               </label>
             </div>
-            <p className="help">{tr(lang, "keyboardHelp")}</p>
+            <p className="help" id="entry-help">{tr(lang, "keyboardHelp")}</p>
           </section>
 
           <section className="card feedback" aria-live="polite" aria-label={tr(lang, "feedback")}>
@@ -487,7 +592,7 @@ export function App() {
                     </button>
                   </div>
                   <div className="score-wrap">
-                    <Score chorale={solution.solutions[0]} layout={store.notation} label={tr(lang, "showSolution")} numerals={solution.solutions[0].slices.map((s) => (s.chord ? numeralLabel(s.chord) : null))} />
+                    <Score theme={store.theme} chorale={solution.solutions[0]} layout={store.notation} label={tr(lang, "showSolution")} numerals={solution.solutions[0].slices.map((s) => (s.chord ? numeralLabel(s.chord) : null))} />
                   </div>
                   <p className="muted mono">
                     {solution.solutions[0].slices.map((s) => VOICES.map((v) => (s.pitches[v] ? pitchLabel(s.pitches[v]!) : "·")).join(" ")).join("  |  ")}

@@ -1,13 +1,9 @@
-import { type KeyboardEvent, useMemo } from "react";
-import { type Key, type Pitch, type PitchClass, type Voice, VOICES, STEPS, midi, pitchLabel, pitchToString, parsePitch, signatureAlter, degreePitchClass } from "@plmbr/music-core";
-import type { Profile, Severity, Lang } from "@plmbr/rules";
-import { SEVERITY_COLOR } from "./Score";
+import { type Pitch, type Voice, VOICES, pitchLabel } from "@plmbr/music-core";
+import type { Severity, Lang } from "@plmbr/rules";
 import { tr } from "./i18n";
 
 interface Props {
   lang: Lang;
-  keySig: Key;
-  profile: Profile;
   n: number;
   values: Record<Voice, (Pitch | null)[]>;
   given: Record<Voice, boolean[]>;
@@ -15,88 +11,18 @@ interface Props {
   numeralOptions: string[];
   givenNumerals: (string | null)[];
   marks: Map<string, Severity>;
-  /** Per chord: pitch classes each voice may choose from (chord tones); absent = whole scale. */
-  allowed: Partial<Record<Voice, PitchClass[]>>[] | null;
   selected: number | null;
+  activeVoice: Voice | null;
+  /** Select a voice and a chord (the score then takes clicks for that voice). */
+  onFocusCell: (v: Voice, i: number) => void;
   onSelect: (i: number) => void;
-  onChange: (v: Voice, i: number, p: Pitch | null) => void;
   onLabel: (i: number, label: string | null) => void;
 }
 
-/** All octaves of the given pitch classes in and slightly around a voice's range, high to low. */
-function pitchesOf(pcs: PitchClass[], profile: Profile, v: Voice): Pitch[] {
-  const { low, high } = profile.ranges[v];
-  const lo = midi(low) - 4;
-  const hi = midi(high) + 4;
-  const out: Pitch[] = [];
-  for (let oct = 1; oct <= 6; oct++) for (const pc of pcs) {
-    const p = { ...pc, octave: oct };
-    if (midi(p) >= lo && midi(p) <= hi) out.push(p);
-  }
-  return out.sort((a, b) => midi(b) - midi(a));
-}
-
-/** Pitch choices for a voice: diatonic notes (plus raised 6/7 in minor) in and slightly around the range. */
-function pitchOptions(key: Key, profile: Profile, v: Voice): Pitch[] {
-  const { low, high } = profile.ranges[v];
-  const lo = midi(low) - 4;
-  const hi = midi(high) + 4;
-  const out: Pitch[] = [];
-  for (let oct = 1; oct <= 6; oct++) {
-    for (const step of STEPS) {
-      const base: Pitch = { step, alter: signatureAlter(key, step), octave: oct };
-      const cands = [base];
-      if (key.mode === "minor") {
-        const lt = degreePitchClass(key, 7);
-        const r6 = degreePitchClass(key, 6, { raised6: true });
-        if (lt.step === step) cands.push({ ...lt, octave: oct });
-        if (r6.step === step) cands.push({ ...r6, octave: oct });
-      }
-      for (const c of cands) if (midi(c) >= lo && midi(c) <= hi) out.push(c);
-    }
-  }
-  return out.sort((a, b) => midi(b) - midi(a));
-}
-
+/** Overview of the four voices as note names. Notes are entered on the staff; a cell click selects voice and chord. */
 export function Editor(props: Props) {
-  const { lang, keySig, profile, n, values, given, labels, numeralOptions, givenNumerals, marks, allowed, selected, onSelect, onChange, onLabel } = props;
+  const { lang, n, values, given, labels, numeralOptions, givenNumerals, marks, selected, activeVoice, onFocusCell, onSelect, onLabel } = props;
   const voiceNames = tr(lang, "voiceNames").split(",");
-  const options = useMemo(() => Object.fromEntries(VOICES.map((v) => [v, pitchOptions(keySig, profile, v)])) as Record<Voice, Pitch[]>, [keySig, profile]);
-
-  const focusCell = (v: Voice, i: number) => {
-    const el = document.getElementById(`cell-${v}-${i}`);
-    el?.focus();
-  };
-
-  const onKey = (e: KeyboardEvent<HTMLSelectElement>, v: Voice, i: number) => {
-    const cur = values[v][i];
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault();
-      const j = Math.max(0, Math.min(n - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
-      onSelect(j);
-      focusCell(v, j);
-      return;
-    }
-    if (e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && cur) {
-      e.preventDefault();
-      onChange(v, i, { ...cur, octave: cur.octave + (e.key === "ArrowUp" ? 1 : -1) });
-      return;
-    }
-    if ((e.key === "+" || e.key === "#") && cur) {
-      e.preventDefault();
-      onChange(v, i, { ...cur, alter: Math.min(2, cur.alter + 1) });
-      return;
-    }
-    if (e.key === "-" && cur) {
-      e.preventDefault();
-      onChange(v, i, { ...cur, alter: Math.max(-2, cur.alter - 1) });
-      return;
-    }
-    if (e.key === "Delete" || e.key === "Backspace") {
-      e.preventDefault();
-      onChange(v, i, null);
-    }
-  };
 
   return (
     <div className="editor" role="grid" aria-label={tr(lang, "yourScore")}>
@@ -115,7 +41,7 @@ export function Editor(props: Props) {
         ))}
       </div>
       {VOICES.map((v, vi) => (
-        <div className="editor-row" role="row" key={v}>
+        <div className={`editor-row ${activeVoice === v ? "is-active-voice" : ""}`} role="row" key={v}>
           <div className="editor-voice" role="rowheader">
             {voiceNames[vi]}
           </div>
@@ -123,39 +49,30 @@ export function Editor(props: Props) {
             const val = values[v][i] ?? null;
             const isGiven = given[v][i];
             const mark = marks.get(`${i}-${v}`);
-            const pcs = allowed?.[i]?.[v];
-            const opts = pcs ? pitchesOf(pcs, profile, v) : options[v];
-            const hasVal = !!val && opts.some((o) => pitchToString(o) === pitchToString(val));
-            return (
-              <div
-                key={i}
-                role="gridcell"
-                className={`cell ${isGiven ? "is-given" : ""} ${selected === i ? "is-selected" : ""} ${mark ? `has-${mark}` : ""}`}
-                style={mark ? { borderColor: SEVERITY_COLOR[mark] } : undefined}
-              >
-                {isGiven ? (
+            const cls = `cell ${isGiven ? "is-given" : ""} ${selected === i && activeVoice === v ? "is-selected" : ""} ${mark ? `has-${mark}` : ""}`;
+            if (isGiven)
+              return (
+                <div key={i} role="gridcell" className={cls}>
                   <span className="given" title={tr(lang, "given")}>
                     {val ? pitchLabel(val) : ""}
                   </span>
-                ) : (
-                  <select
-                    id={`cell-${v}-${i}`}
-                    aria-label={`${voiceNames[vi]}, ${tr(lang, "chordN").toLowerCase()} ${i + 1}${mark ? ` (${mark})` : ""}`}
-                    value={val ? pitchToString(val) : ""}
-                    onFocus={() => onSelect(i)}
-                    onKeyDown={(e) => onKey(e, v, i)}
-                    onChange={(e) => onChange(v, i, e.target.value ? parsePitch(e.target.value) : null)}
-                  >
-                    <option value="">{tr(lang, "empty")}</option>
-                    {!hasVal && val && <option value={pitchToString(val)}>{pitchLabel(val)}</option>}
-                    {opts.map((o) => (
-                      <option key={pitchToString(o)} value={pitchToString(o)}>
-                        {pitchLabel(o)}
-                      </option>
-                    ))}
-                  </select>
+                </div>
+              );
+            return (
+              <div key={i} role="gridcell" className={cls}>
+                <button
+                  type="button"
+                  className="cell-btn"
+                  aria-label={`${voiceNames[vi]}, ${tr(lang, "chordN").toLowerCase()} ${i + 1}: ${val ? pitchLabel(val) : tr(lang, "empty")}${mark ? ` (${tr(lang, mark)})` : ""}`}
+                  onClick={() => onFocusCell(v, i)}
+                >
+                  {val ? pitchLabel(val) : <span className="cell-empty">·</span>}
+                </button>
+                {mark && (
+                  <span className="cell-flag" aria-hidden="true">
+                    {mark === "error" ? "■" : "▲"}
+                  </span>
                 )}
-                {mark && <span className="cell-flag" aria-hidden="true">{mark === "error" ? "■" : "▲"}</span>}
               </div>
             );
           })}
@@ -177,12 +94,7 @@ export function Editor(props: Props) {
           if (!labels) return <div key={i} className="cell is-empty" role="gridcell" />;
           return (
             <div key={i} className="cell" role="gridcell">
-              <select
-                aria-label={`${tr(lang, "numerals")} ${i + 1}`}
-                value={labels[i] ?? ""}
-                onFocus={() => onSelect(i)}
-                onChange={(e) => onLabel(i, e.target.value || null)}
-              >
+              <select aria-label={`${tr(lang, "numerals")} ${i + 1}`} value={labels[i] ?? ""} onFocus={() => onSelect(i)} onChange={(e) => onLabel(i, e.target.value || null)}>
                 <option value="">{tr(lang, "empty")}</option>
                 {numeralOptions.map((o) => (
                   <option key={o} value={o}>
