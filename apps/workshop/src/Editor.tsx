@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useMemo } from "react";
-import { type Key, type Pitch, type Voice, VOICES, STEPS, midi, pitchLabel, pitchToString, parsePitch, signatureAlter, degreePitchClass } from "@plmbr/music-core";
+import { type Key, type Pitch, type PitchClass, type Voice, VOICES, STEPS, midi, pitchLabel, pitchToString, parsePitch, signatureAlter, degreePitchClass } from "@plmbr/music-core";
 import type { Profile, Severity, Lang } from "@plmbr/rules";
 import { SEVERITY_COLOR } from "./Score";
 import { tr } from "./i18n";
@@ -15,10 +15,25 @@ interface Props {
   numeralOptions: string[];
   givenNumerals: (string | null)[];
   marks: Map<string, Severity>;
+  /** Per chord: pitch classes each voice may choose from (chord tones); absent = whole scale. */
+  allowed: Partial<Record<Voice, PitchClass[]>>[] | null;
   selected: number | null;
   onSelect: (i: number) => void;
   onChange: (v: Voice, i: number, p: Pitch | null) => void;
   onLabel: (i: number, label: string | null) => void;
+}
+
+/** All octaves of the given pitch classes in and slightly around a voice's range, high to low. */
+function pitchesOf(pcs: PitchClass[], profile: Profile, v: Voice): Pitch[] {
+  const { low, high } = profile.ranges[v];
+  const lo = midi(low) - 4;
+  const hi = midi(high) + 4;
+  const out: Pitch[] = [];
+  for (let oct = 1; oct <= 6; oct++) for (const pc of pcs) {
+    const p = { ...pc, octave: oct };
+    if (midi(p) >= lo && midi(p) <= hi) out.push(p);
+  }
+  return out.sort((a, b) => midi(b) - midi(a));
 }
 
 /** Pitch choices for a voice: diatonic notes (plus raised 6/7 in minor) in and slightly around the range. */
@@ -44,7 +59,7 @@ function pitchOptions(key: Key, profile: Profile, v: Voice): Pitch[] {
 }
 
 export function Editor(props: Props) {
-  const { lang, keySig, profile, n, values, given, labels, numeralOptions, givenNumerals, marks, selected, onSelect, onChange, onLabel } = props;
+  const { lang, keySig, profile, n, values, given, labels, numeralOptions, givenNumerals, marks, allowed, selected, onSelect, onChange, onLabel } = props;
   const voiceNames = tr(lang, "voiceNames").split(",");
   const options = useMemo(() => Object.fromEntries(VOICES.map((v) => [v, pitchOptions(keySig, profile, v)])) as Record<Voice, Pitch[]>, [keySig, profile]);
 
@@ -108,7 +123,8 @@ export function Editor(props: Props) {
             const val = values[v][i] ?? null;
             const isGiven = given[v][i];
             const mark = marks.get(`${i}-${v}`);
-            const opts = options[v];
+            const pcs = allowed?.[i]?.[v];
+            const opts = pcs ? pitchesOf(pcs, profile, v) : options[v];
             const hasVal = !!val && opts.some((o) => pitchToString(o) === pitchToString(val));
             return (
               <div

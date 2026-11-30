@@ -32,6 +32,8 @@ interface Props {
   playing?: number | null;
   onSelect?: (i: number) => void;
   label: string;
+  /** grand: SATB on two staves; choral: four staves (S, A in G clef, T in G-8vb, B in F clef). */
+  layout?: "grand" | "choral";
 }
 
 const DUR: Record<string, { code: string; dots: number }> = {
@@ -50,8 +52,8 @@ function vfKey(p: Pitch): string {
   return `${p.step.toLowerCase()}${acc}/${p.octave}`;
 }
 
-/** Grand-staff SATB rendering with VexFlow. Soprano/tenor stems up, alto/bass stems down. */
-export function Score({ chorale, given, numerals, noteMarks, columnMarks, selected, playing, onSelect, label }: Props) {
+/** SATB rendering with VexFlow: grand staff (S/T stems up, A/B down) or four choral staves. */
+export function Score({ chorale, given, numerals, noteMarks, columnMarks, selected, playing, onSelect, label, layout = "grand" }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [fontsReady, setFontsReady] = useState(false);
   const [width, setWidth] = useState(800);
@@ -79,7 +81,8 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
     const measureLen = chorale.meter.beats / chorale.meter.beatUnit;
     const minW = 150 + n * 74;
     const W = Math.max(width - 4, minW);
-    const H = 300;
+    const choral = layout === "choral";
+    const H = choral ? 470 : 300;
     const renderer = new Renderer(div, Renderer.Backends.SVG);
     renderer.resize(W, H);
     const ctx = renderer.getContext();
@@ -88,11 +91,22 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
     svg.setAttribute("aria-label", label);
 
     const x0 = 10;
-    const treble = new Stave(x0, 30, W - 20).addClef("treble").addKeySignature(ks).addTimeSignature(`${chorale.meter.beats}/${chorale.meter.beatUnit}`);
-    const bass = new Stave(x0, 150, W - 20).addClef("bass").addKeySignature(ks).addTimeSignature(`${chorale.meter.beats}/${chorale.meter.beatUnit}`);
-    treble.setContext(ctx).draw();
-    bass.setContext(ctx).draw();
-    new StaveConnector(treble, bass).setType("brace").setContext(ctx).draw();
+    const ts = `${chorale.meter.beats}/${chorale.meter.beatUnit}`;
+    const mkStave = (y: number, clef: string, annotation?: string) =>
+      new Stave(x0, y, W - 20).addClef(clef, "default", annotation).addKeySignature(ks).addTimeSignature(ts);
+    // staveOf[v] = the stave a voice is drawn on
+    const staveOf: Record<Voice, Stave> = choral
+      ? { S: mkStave(30, "treble"), A: mkStave(130, "treble"), T: mkStave(230, "treble", "8vb"), B: mkStave(330, "bass") }
+      : (() => {
+          const tr = mkStave(30, "treble");
+          const bs = mkStave(150, "bass");
+          return { S: tr, A: tr, T: bs, B: bs };
+        })();
+    const staves = [...new Set(VOICES.map((v) => staveOf[v]))];
+    const treble = staves[0]!;
+    const bass = staves[staves.length - 1]!;
+    staves.forEach((st) => st.setContext(ctx).draw());
+    new StaveConnector(treble, bass).setType(choral ? "bracket" : "brace").setContext(ctx).draw();
     new StaveConnector(treble, bass).setType("singleLeft").setContext(ctx).draw();
     new StaveConnector(treble, bass).setType("singleRight").setContext(ctx).draw();
 
@@ -104,10 +118,12 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
       const d = DUR[String(len)] ?? { code: "q", dots: 0 };
       VOICES.forEach((v, vi) => {
         const p = s.pitches[v];
-        const clef = v === "S" || v === "A" ? "treble" : "bass";
+        const clef = v === "B" || (!choral && v === "T") ? "bass" : "treble";
         let note: Tickable;
         if (p) {
-          const sn = new StaveNote({ keys: [vfKey(p)], duration: d.code, clef, stemDirection: v === "S" || v === "T" ? 1 : -1 });
+          const sn = choral
+            ? new StaveNote({ keys: [vfKey(p)], duration: d.code, clef, autoStem: true, ...(v === "T" ? { octaveShift: -1 } : {}) })
+            : new StaveNote({ keys: [vfKey(p)], duration: d.code, clef, stemDirection: v === "S" || v === "T" ? 1 : -1 });
           if (p.alter !== signatureAlter(chorale.key, p.step)) sn.addModifier(new Accidental(ACC[p.alter] ?? "n"), 0);
           if (d.dots) Dot.buildAndAttach([sn], { all: true });
           const mark = noteMarks?.get(`${i}-${v}`);
@@ -135,15 +151,14 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
     const mk = (v: Voice) => new VFVoice({ numBeats: 4, beatValue: 4 }).setMode(VFVoice.Mode.SOFT).addTickables(tickables[v]);
     const vS = mk("S"), vA = mk("A"), vT = mk("T"), vB = mk("B");
     const fmt = new Formatter();
-    fmt.joinVoices([vS, vA]).joinVoices([vT, vB]);
-    const startX = Math.max(treble.getNoteStartX(), bass.getNoteStartX());
-    treble.setNoteStartX(startX);
-    bass.setNoteStartX(startX);
+    if (!choral) fmt.joinVoices([vS, vA]).joinVoices([vT, vB]);
+    const startX = Math.max(...staves.map((st) => st.getNoteStartX()));
+    staves.forEach((st) => st.setNoteStartX(startX));
     fmt.format([vS, vA, vT, vB], W - 20 - (startX - x0) - 30);
-    vS.draw(ctx, treble);
-    vA.draw(ctx, treble);
-    vT.draw(ctx, bass);
-    vB.draw(ctx, bass);
+    vS.draw(ctx, staveOf.S);
+    vA.draw(ctx, staveOf.A);
+    vT.draw(ctx, staveOf.T);
+    vB.draw(ctx, staveOf.B);
 
     // Overlays: column hit areas, selection, playback cursor, numerals, markers.
     const NS = "http://www.w3.org/2000/svg";
@@ -205,7 +220,7 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
         svg.appendChild(g);
       }
     });
-  }, [chorale, given, numerals, noteMarks, columnMarks, selected, playing, fontsReady, width, label, onSelect]);
+  }, [chorale, given, numerals, noteMarks, columnMarks, selected, playing, fontsReady, width, label, onSelect, layout]);
 
   return (
     <div

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type Pitch, type Voice, VOICES, keyLabel, numeralLabel, parsePitch, pitchLabel, pitchToString } from "@plmbr/music-core";
+import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass } from "@plmbr/music-core";
 import {
   type Diagnostic,
   type Lang,
@@ -9,6 +9,7 @@ import {
   RULES,
   RULES_BY_ID,
   SOURCES,
+  candidateChords,
   check,
   solve,
   summarize,
@@ -24,6 +25,9 @@ type StoredWork = { real: Record<Voice, (string | null)[]>; labels: (string | nu
 interface Store {
   lang: Lang;
   mode: Mode;
+  /** Pitch menus offer only tones of the chord(s) still possible in that column. */
+  chordTonesOnly: boolean;
+  notation: "grand" | "choral";
   current: string;
   profiles: Record<string, string>;
   work: Record<string, StoredWork>;
@@ -32,7 +36,7 @@ interface Store {
 const STORAGE_KEY = "plmbr.workshop.v1";
 
 function loadStore(): Store {
-  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", current: EXERCISES[0]!.id, profiles: {}, work: {} };
+  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", chordTonesOnly: true, notation: "grand", current: EXERCISES[0]!.id, profiles: {}, work: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
@@ -164,6 +168,26 @@ export function App() {
   }, [profile]);
   const givenNumerals = ex.events.map((e) => (e.showNumeral && e.n ? e.n : null));
   const scoreNumerals = ex.events.map((e, i) => (e.showNumeral && e.n ? e.n : ex.labelNumerals ? (labels[i] ?? null) : null));
+
+  // Chord-tone menus: for each column and voice, the tones of every chord the other notes still allow.
+  const allowed = useMemo(() => {
+    if (!store.chordTonesOnly) return null;
+    return chorale.slices.map((slice) => {
+      const perVoice: Partial<Record<Voice, PitchClass[]>> = {};
+      for (const v of VOICES) {
+        const cands = candidateChords(chorale.key, profile, slice, v);
+        if (!cands.length) continue; // notes fit no chord: leave the menu open so the student can repair
+        const pcs: PitchClass[] = [];
+        for (const c of cands) {
+          const members = chordMembers(chorale.key, c);
+          const pick = v === "B" ? members.filter((m) => m.role === bassRole(c)) : members;
+          for (const m of pick) if (!pcs.some((q) => samePitchClass(q, m.pc))) pcs.push(m.pc);
+        }
+        perVoice[v] = pcs;
+      }
+      return perVoice;
+    });
+  }, [store.chordTonesOnly, chorale, profile]);
 
   const counts = diagnostics ? summarize(diagnostics) : null;
   const incomplete = diagnostics?.filter((d) => d.ruleId === "task.complete").length ?? 0;
@@ -324,6 +348,7 @@ export function App() {
                 selected={selected}
                 playing={playing}
                 onSelect={setSelected}
+                layout={store.notation}
                 label={`${ex.title[lang]} — ${keyLabel(chorale.key, lang)}`}
               />
             </div>
@@ -339,6 +364,7 @@ export function App() {
               numeralOptions={numeralOptions}
               givenNumerals={givenNumerals}
               marks={noteMarks}
+              allowed={allowed}
               selected={selected}
               onSelect={setSelected}
               onChange={(v, i, p) => update((r) => {
@@ -348,6 +374,19 @@ export function App() {
                 l[i] = lab;
               })}
             />
+            <div className="view-opts">
+              <div className="seg" role="group" aria-label={tr(lang, "notation")}>
+                {(["grand", "choral"] as const).map((n) => (
+                  <button key={n} type="button" aria-pressed={store.notation === n} className={store.notation === n ? "on" : ""} onClick={() => setStore((s) => ({ ...s, notation: n }))}>
+                    {tr(lang, n === "grand" ? "grandStaff" : "choralStaves")}
+                  </button>
+                ))}
+              </div>
+              <label className="check">
+                <input type="checkbox" checked={store.chordTonesOnly} onChange={(e) => setStore((s) => ({ ...s, chordTonesOnly: e.target.checked }))} />
+                <span>{tr(lang, "chordTonesOnly")}</span>
+              </label>
+            </div>
             <p className="help">{tr(lang, "keyboardHelp")}</p>
           </section>
 
@@ -448,7 +487,7 @@ export function App() {
                     </button>
                   </div>
                   <div className="score-wrap">
-                    <Score chorale={solution.solutions[0]} label={tr(lang, "showSolution")} numerals={solution.solutions[0].slices.map((s) => (s.chord ? numeralLabel(s.chord) : null))} />
+                    <Score chorale={solution.solutions[0]} layout={store.notation} label={tr(lang, "showSolution")} numerals={solution.solutions[0].slices.map((s) => (s.chord ? numeralLabel(s.chord) : null))} />
                   </div>
                   <p className="muted mono">
                     {solution.solutions[0].slices.map((s) => VOICES.map((v) => (s.pitches[v] ? pitchLabel(s.pitches[v]!) : "·")).join(" ")).join("  |  ")}

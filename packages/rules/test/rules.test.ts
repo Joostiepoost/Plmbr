@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Chorale, type Slice, P, parseKey, parseNumeral, frac } from "@plmbr/music-core";
-import { check, PROFILE_GEURICKX_STRICT as STRICT, PROFILE_WEYTJENS_B1 as FLEX, RULES } from "@plmbr/rules";
+import { check, candidateChords, PROFILE_GEURICKX_STRICT as STRICT, PROFILE_WEYTJENS_B1 as FLEX, RULES } from "@plmbr/rules";
 
 /** Build a chorale from columns "S A T B" + optional numeral. */
 function ch(key: string, cols: [string, string?][]): Chorale {
@@ -68,9 +68,24 @@ describe("progressions and connections", () => {
     expect(ids(c)).toContain("melodic.leading-tone");
   });
   it("inner leading tone: error in strict, alternative in flexible", () => {
-    const c = ch("C", [["D5 G4 B3 G2", "V"], ["C5 G4 G3 C3", "I"]]);
+    // not the final chord, so R-001 does not apply
+    const c = ch("C", [["D5 G4 B3 G2", "V"], ["C5 G4 G3 C3", "I"], ["C5 A4 F3 F2", "IV"]]);
     expect(ids(c, STRICT)).toContain("melodic.leading-tone");
     expect(ids(c, FLEX)).not.toContain("melodic.leading-tone");
+  });
+  it("R-001: final chord — inner leading tone may fall to the fifth of I (all profiles)", () => {
+    const c = ch("C", [["E5 C5 G4 C3", "I"], ["D5 B4 G4 G3", "V"], ["C5 G4 E4 C3", "I"]]);
+    for (const p of [STRICT, FLEX]) {
+      const lt = check(c, p).diagnostics.filter((d) => d.ruleId === "melodic.leading-tone");
+      expect(lt.map((d) => d.severity)).toEqual(["alternative"]);
+      expect(ids(c, p)).toEqual([]);
+    }
+  });
+  it("R-001 does not apply before the final chord or to the soprano", () => {
+    const mid = ch("C", [["D5 B4 G4 G3", "V"], ["C5 G4 E4 C3", "I"], ["C5 A4 F4 F3", "IV"]]);
+    expect(ids(mid, STRICT)).toContain("melodic.leading-tone");
+    const sop = ch("C", [["B4 G4 D4 G3", "V"], ["G4 E4 C4 C3", "I"]]);
+    expect(ids(sop, FLEX)).toContain("melodic.leading-tone");
   });
   it("V–VI: leading tone rises, VI doubles the third", () => {
     const c = ch("C", [["D5 B4 G4 G3", "V"], ["C5 C5 E4 A3", "VI"]]);
@@ -103,5 +118,16 @@ describe("vertical", () => {
   it("infers chords from a given bass when no numeral is supplied", () => {
     const r = check(ch("G", [["B4 G4 D4 G2"], ["C5 G4 E4 C3"]]), STRICT);
     expect(r.analysis.map((a) => a.chord?.degree)).toEqual([1, 4]);
+  });
+});
+
+describe("candidate chords (menu filtering)", () => {
+  it("a root-position bass fixes the chord; the soprano alone leaves options", () => {
+    const key = parseKey("C");
+    const sl = (S: string | null, B: string | null) => ({ onset: frac(0), duration: frac(1, 2), pitches: { S: S ? P(S) : null, A: null, T: null, B: B ? P(B) : null } });
+    expect(candidateChords(key, STRICT, sl(null, "F2")).map((c) => c.degree)).toEqual([4]);
+    expect(candidateChords(key, STRICT, sl("G4", null)).map((c) => c.degree).sort()).toEqual([1, 5]);
+    expect(candidateChords(key, STRICT, sl("G4", "C3"), "S").map((c) => c.degree)).toEqual([1]);
+    expect(candidateChords(key, STRICT, sl("B4", "C3"))).toEqual([]);
   });
 });

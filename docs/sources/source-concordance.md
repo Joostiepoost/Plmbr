@@ -38,6 +38,7 @@ See `packages/rules/src/catalogue.ts`: every rule lists its source locations. Pr
 | Leading tone in an inner voice, V–I | must rise | free in alto/tenor | Kemme: may fall to 5 in complete V7 | `innerLeadingTone` |
 | Alternative fifth/third connections | allowed "at a well-judged moment" (main rule preferred) | three accepted patterns | — | `connections` strict/flexible |
 | Final V–I with soprano 2→1 | free final connection (p. 13) | — | Kemme: tripled root | final-cadence exception |
+| Leading tone in an inner voice of the **final** V–I | (strict: must rise) | free in inner voices | Kemme sheet 11: may fall to 5; teacher rule R-001 | falls to the fifth = accepted in every profile |
 | V–VI in major, inner leading tone | rises | always rises | Van Camp p. 4: may descend | planned option |
 | Ranges | S C4–A5, A G3–D5, T C3–G4, B F2–D4 | A G3–C5, B E2–C4 | VWW: T–B up to a 13th | `ranges` per profile |
 | II6 vs IV6 reading | IV6 dominates (IV function) | II6 = principal subdominant | — | labelling profile (planned) |

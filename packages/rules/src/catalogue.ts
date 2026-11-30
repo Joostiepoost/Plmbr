@@ -266,6 +266,7 @@ export const RULES: RuleRecord[] = [
       { source: "geurickx-1", loc: "p. 28" },
       { source: "kemme", loc: "sheet 4, 11" },
       { source: "van-camp-1", loc: "p. 4", note: "descending inner leading tone in V–vi (major) admitted" },
+      { source: "project", loc: "rule register R-001 (30 Nov 2026)", note: "final chord: inner-voice leading tone may fall to the fifth of I, in every profile" },
     ],
     introducedIn: "U1",
   },

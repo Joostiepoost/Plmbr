@@ -56,6 +56,10 @@ const STRINGS = {
   given: { en: "given", nl: "gegeven" },
   hintsIntro: { en: "Hints point you to where to look first.", nl: "Hints tonen waar je eerst moet kijken." },
   aboutProfile: { en: "About this profile", nl: "Over dit profiel" },
+  notation: { en: "Notation", nl: "Notatie" },
+  grandStaff: { en: "Grand staff", nl: "Pianosysteem" },
+  choralStaves: { en: "Choir (4 staves)", nl: "Koor (4 notenbalken)" },
+  chordTonesOnly: { en: "Only offer notes of the chord", nl: "Enkel akkoordnoten aanbieden" },
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

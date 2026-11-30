@@ -91,6 +91,33 @@ export function analyzeSlice(key: Key, profile: Profile, slice: Slice): SliceAna
   return { chord, candidates, roles, complete: VOICES.every((v) => !!slice.pitches[v]) };
 }
 
+/**
+ * Chords a slice can still be, given the task's numeral, the student's label and the notes present.
+ * `ignore` leaves one voice out, so a cell's own note never locks its menu. Returns [] when the notes
+ * present fit no chord of the profile (callers then fall back to an unrestricted menu).
+ */
+export function candidateChords(key: Key, profile: Profile, slice: Slice, ignore?: Voice): ChordSpec[] {
+  if (slice.chord) return [slice.chord];
+  const present = VOICES.filter((v) => v !== ignore && slice.pitches[v]);
+  const out: ChordSpec[] = [];
+  for (const degree of profile.vocab.degrees)
+    for (const inversion of profile.vocab.inversions) {
+      const spec: ChordSpec = { degree, inversion, seventh: false };
+      const members = chordMembers(key, spec);
+      if (!present.every((v) => roleOf(members, slice.pitches[v]!) !== null)) continue;
+      if (present.includes("B")) {
+        const role = roleOf(members, slice.pitches.B!);
+        if (role !== (["root", "third", "fifth", "seventh"] as const)[inversion]) continue;
+      }
+      out.push(spec);
+    }
+  if (slice.label) {
+    const lab = out.filter((c) => sameChord(c, slice.label!) && c.inversion === slice.label!.inversion);
+    if (lab.length) return lab;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
@@ -553,6 +580,23 @@ export function checkConnection(ctx: AnalysisContext, i: number, c: Collector): 
       const rises = interval(x, y).number === 2 && motionDir(x, y) === 1;
       if (rises) continue;
       const outer = v === "S" || v === "B";
+      // Final chord: an inner-voice leading tone may fall a third to the fifth of I, completing the
+      // tonic chord (teacher rule R-001, 30 Nov 2026; cf. Kemme sheet 11, Bach chorale endings).
+      const fallsToFifth =
+        isLastConn && c1.degree === 1 && !outer && motionDir(x, y) === -1 && interval(x, y).number === 3 && a1.roles[v] === "fifth";
+      if (fallsToFifth) {
+        c.add(
+          "melodic.leading-tone",
+          "alternative",
+          idx,
+          [v],
+          t(
+            `${cap(vn(v).en)}: in the final chord the leading tone ${pitchLabel(x)} may fall to the fifth ${pitchLabel(y)} to complete the tonic chord.`,
+            `${cap(vn(v).nl)}: in het slotakkoord mag de leidtoon ${pitchLabel(x)} naar de kwint ${pitchLabel(y)} dalen om het tonica-akkoord te vervolledigen.`,
+          ),
+        );
+        continue;
+      }
       if (outer || c1.degree === 6) {
         c.add(
           "melodic.leading-tone",
