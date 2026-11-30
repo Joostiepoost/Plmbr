@@ -81,6 +81,14 @@ describe("progressions and connections", () => {
       expect(ids(c, p)).toEqual([]);
     }
   });
+  it("R-001: also in the tenor (teacher confirmation, 30 Nov 2026)", () => {
+    const c = ch("C", [["E5 G4 C4 C3", "I"], ["D5 G4 B3 G2", "V"], ["C5 E4 G3 C3", "I"]]);
+    for (const p of [STRICT, FLEX]) {
+      const lt = check(c, p).diagnostics.filter((d) => d.ruleId === "melodic.leading-tone");
+      expect(lt.map((d) => [d.severity, d.voices])).toEqual([["alternative", ["T"]]]);
+      expect(ids(c, p)).toEqual([]);
+    }
+  });
   it("R-001 does not apply before the final chord or to the soprano", () => {
     const mid = ch("C", [["D5 B4 G4 G3", "V"], ["C5 G4 E4 C3", "I"], ["C5 A4 F4 F3", "IV"]]);
     expect(ids(mid, STRICT)).toContain("melodic.leading-tone");
