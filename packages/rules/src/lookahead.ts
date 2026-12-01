@@ -1,4 +1,4 @@
-import { type Chorale, type Pitch, type Slice, type Voice, VOICES, UPPER_VOICES, midi } from "@plmbr/music-core";
+import { type Chorale, type Pitch, type Slice, type Voice, VOICES, UPPER_VOICES, midi } from "@plmmr/music-core";
 import { checkConnection, makeContext, newCollector } from "./engine";
 import { BLOCKING, sliceCandidates, solve } from "./solver";
 import { RULES_BY_ID } from "./catalogue";

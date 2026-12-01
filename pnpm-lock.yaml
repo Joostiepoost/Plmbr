@@ -20,13 +20,13 @@ importers:
 
   apps/workshop:
     dependencies:
-      '@plmbr/content':
+      '@plmmr/content':
         specifier: workspace:*
         version: link:../../packages/content
-      '@plmbr/music-core':
+      '@plmmr/music-core':
         specifier: workspace:*
         version: link:../../packages/music-core
-      '@plmbr/rules':
+      '@plmmr/rules':
         specifier: workspace:*
         version: link:../../packages/rules
       react:

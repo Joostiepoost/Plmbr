@@ -16,9 +16,9 @@
     "verbatimModuleSyntax": true,
     "baseUrl": ".",
     "paths": {
-      "@plmbr/music-core": ["packages/music-core/src/index.ts"],
-      "@plmbr/rules": ["packages/rules/src/index.ts"],
-      "@plmbr/content": ["packages/content/src/index.ts"]
+      "@plmmr/music-core": ["packages/music-core/src/index.ts"],
+      "@plmmr/rules": ["packages/rules/src/index.ts"],
+      "@plmmr/content": ["packages/content/src/index.ts"]
     }
   }
 }

@@ -1,4 +1,4 @@
-import type { Lang } from "@plmbr/rules";
+import type { Lang } from "@plmmr/rules";
 
 const STRINGS = {
   appName: { en: "Four-Part Workshop", nl: "Vierstemmig atelier" },

@@ -10,9 +10,9 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@plmbr/music-core": r("../../packages/music-core/src/index.ts"),
-      "@plmbr/rules": r("../../packages/rules/src/index.ts"),
-      "@plmbr/content": r("../../packages/content/src/index.ts"),
+      "@plmmr/music-core": r("../../packages/music-core/src/index.ts"),
+      "@plmmr/rules": r("../../packages/rules/src/index.ts"),
+      "@plmmr/content": r("../../packages/content/src/index.ts"),
     },
   },
   build: { target: "es2022", chunkSizeWarningLimit: 2500 },

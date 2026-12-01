@@ -12,7 +12,7 @@ import {
   roleOf,
   samePitchClass,
   bassRole,
-} from "@plmbr/music-core";
+} from "@plmmr/music-core";
 import { checkConnection, checkVertical, makeContext, newCollector, analyzeSlice } from "./engine";
 import type { AnalysisContext, Profile, Severity } from "./types";
 

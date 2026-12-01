@@ -11,7 +11,7 @@ import {
   parseKey,
   parseNumeral,
   parsePitch,
-} from "@plmbr/music-core";
+} from "@plmmr/music-core";
 import type { Exercise } from "./exercises";
 
 export const DURATIONS: Record<string, Fraction> = {

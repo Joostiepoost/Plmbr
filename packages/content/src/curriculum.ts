@@ -1,4 +1,4 @@
-import type { L10n, SourceRef } from "@plmbr/rules";
+import type { L10n, SourceRef } from "@plmmr/rules";
 
 export type Stage = "B1-S1" | "B1-S2" | "B2-S1" | "B2-S2";
 

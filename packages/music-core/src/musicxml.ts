@@ -7,7 +7,7 @@ export interface MusicXmlOptions {
   /** "grand": one part on two staves (S/A treble, T/B bass); "choral": four parts, tenor in treble-8vb. */
   layout?: "grand" | "choral";
   title?: string;
-  /** Shown as the composer/credit line, e.g. "Plmbr · exercise u1-01". */
+  /** Shown as the composer/credit line, e.g. "Plmmr · exercise u1-01". */
   credit?: string;
   /** Roman numerals per slice, written as lyrics under the bass. */
   numerals?: (string | null)[];
@@ -200,7 +200,7 @@ export function toMusicXML(ch: Chorale, opts: MusicXmlOptions = {}): string {
     `<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">`,
     `<score-partwise version="4.0">`,
     opts.title ? `<work><work-title>${esc(opts.title)}</work-title></work>` : "",
-    `<identification>${opts.credit ? `<creator type="composer">${esc(opts.credit)}</creator>` : ""}<encoding><software>Plmbr</software><encoding-date>${new Date().toISOString().slice(0, 10)}</encoding-date></encoding></identification>`,
+    `<identification>${opts.credit ? `<creator type="composer">${esc(opts.credit)}</creator>` : ""}<encoding><software>Plmmr</software><encoding-date>${new Date().toISOString().slice(0, 10)}</encoding-date></encoding></identification>`,
     `<part-list>${partList}</part-list>`,
     ...parts.map((p) => `<part id="${p.id}">\n${p.body}\n</part>`),
     `</score-partwise>`,

@@ -1,5 +1,5 @@
-import { type Pitch, type Voice, VOICES, pitchLabel } from "@plmbr/music-core";
-import type { Severity, Lang } from "@plmbr/rules";
+import { type Pitch, type Voice, VOICES, pitchLabel } from "@plmmr/music-core";
+import type { Severity, Lang } from "@plmmr/rules";
 import { tr } from "./i18n";
 
 interface Props {

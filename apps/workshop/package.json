@@ -1,5 +1,5 @@
 {
-  "name": "@plmbr/workshop",
+  "name": "@plmmr/workshop",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,9 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@plmbr/content": "workspace:*",
-    "@plmbr/music-core": "workspace:*",
-    "@plmbr/rules": "workspace:*",
+    "@plmmr/content": "workspace:*",
+    "@plmmr/music-core": "workspace:*",
+    "@plmmr/rules": "workspace:*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "vexflow": "^5.0.0"

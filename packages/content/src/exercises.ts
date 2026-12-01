@@ -1,4 +1,4 @@
-import type { L10n, SourceRef } from "@plmbr/rules";
+import type { L10n, SourceRef } from "@plmmr/rules";
 
 export type TaskMode = "given-bass-numerals" | "given-bass" | "given-soprano" | "free";
 
@@ -35,7 +35,7 @@ export interface Exercise {
 const t = (en: string, nl: string): L10n => ({ en, nl });
 
 /**
- * All exercises below are original material written for Plmbr in the format of the
+ * All exercises below are original material written for Plmmr in the format of the
  * source methods (unfigured given bass with breath marks, given soprano), not copies of
  * textbook exercises. Each one is verified solvable by the solver in the test suite.
  */

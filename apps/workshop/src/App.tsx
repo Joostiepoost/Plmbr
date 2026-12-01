@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, midi, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass, toMusicXML } from "@plmbr/music-core";
+import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, midi, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass, toMusicXML } from "@plmmr/music-core";
 import { type Diagnostic,
   type Lang,
   type Severity,
@@ -11,8 +11,8 @@ import { type Diagnostic,
   candidateChords,
   check,
   solve,
-  summarize, lookahead, choiceSafety, type LookaheadLevel, type Prediction, type ChoiceSafety } from "@plmbr/rules";
-import { EXERCISES, EXERCISES_BY_ID, UNITS, type Exercise, type Realization, emptyRealization, givenMask, toChorale, toTask } from "@plmbr/content";
+  summarize, lookahead, choiceSafety, type LookaheadLevel, type Prediction, type ChoiceSafety } from "@plmmr/rules";
+import { EXERCISES, EXERCISES_BY_ID, UNITS, type Exercise, type Realization, emptyRealization, givenMask, toChorale, toTask } from "@plmmr/content";
 import { Score, type Entry, type Theme } from "./Score";
 import { choicesFor, stepChoice } from "./pitchChoices";
 import { Editor } from "./Editor";
@@ -37,12 +37,14 @@ interface Store {
   work: Record<string, StoredWork>;
 }
 
-const STORAGE_KEY = "plmbr.workshop.v1";
+const STORAGE_KEY = "plmmr.workshop.v1";
+/** Key used before the rename to Plmmr (Dec 2026); read once as a fallback so saved work is kept. */
+const LEGACY_STORAGE_KEY = "plmbr.workshop.v1";
 
 function loadStore(): Store {
   const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", chordTonesOnly: true, notation: "grand", theme: "dark", lookahead: 1, current: EXERCISES[0]!.id, profiles: {}, work: {} };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return fallback;
     const s = JSON.parse(raw) as Store;
     if (!EXERCISES_BY_ID[s.current]) s.current = fallback.current;
@@ -293,13 +295,13 @@ export function App() {
     const xml = toMusicXML(chorale, {
       layout: store.notation,
       title: ex.title[lang],
-      credit: `Plmbr · ${ex.id}`,
+      credit: `Plmmr · ${ex.id}`,
       numerals: chorale.slices.map((_, i) => givenNumerals[i] ?? labels[i] ?? null),
       voiceNames: voiceNames as [string, string, string, string],
       given,
       studentColor: exportColor ? "#1D6FA3" : undefined,
     });
-    const name = `plmbr-${ex.id}.musicxml`;
+    const name = `plmmr-${ex.id}.musicxml`;
     try {
       const url = URL.createObjectURL(new Blob([xml], { type: "application/vnd.recordare.musicxml+xml" }));
       const a = document.createElement("a");
@@ -351,7 +353,7 @@ export function App() {
         <div className="brand">
           <span className="logo" aria-hidden="true">P</span>
           <div>
-            <div className="brand-name">Plmbr · {tr(lang, "appName")}</div>
+            <div className="brand-name">Plmmr · {tr(lang, "appName")}</div>
             <div className="brand-sub">{tr(lang, "tagline")}</div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Chorale, type Slice, P, parseKey, parseNumeral, frac } from "@plmbr/music-core";
-import { check, candidateChords, PROFILE_GEURICKX_STRICT as STRICT, PROFILE_WEYTJENS_B1 as FLEX, RULES } from "@plmbr/rules";
+import { type Chorale, type Slice, P, parseKey, parseNumeral, frac } from "@plmmr/music-core";
+import { check, candidateChords, PROFILE_GEURICKX_STRICT as STRICT, PROFILE_WEYTJENS_B1 as FLEX, RULES } from "@plmmr/rules";
 
 /** Build a chorale from columns "S A T B" + optional numeral. */
 function ch(key: string, cols: [string, string?][]): Chorale {

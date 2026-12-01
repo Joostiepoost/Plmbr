@@ -1,6 +1,6 @@
 # Source concordance
 
-Status of the reference library used for Plmbr: access, reading depth, role in the platform. Updated 30 Nov 2026.
+Status of the reference library used for Plmmr: access, reading depth, role in the platform. Updated 30 Nov 2026.
 "Depth" is honest: **deep** = read in full (prose) and encoded where relevant; **partial** = structure/opening chapters read; **indexed** = text extracted (OCR if needed) and searchable, not yet worked through.
 
 No textbook exercises or score extracts are copied into the platform. Exercises are original; rules cite page locations.

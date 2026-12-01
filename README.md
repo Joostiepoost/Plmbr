@@ -1,4 +1,4 @@
-# Plmbr — Harmony & Composition Lab
+# Plmmr — Harmony & Composition Lab
 
 A browser environment for bachelor-level harmony, applied counterpoint and art-song writing (conservatoire level), built on the Flemish tradition of functional harmony (Geeurickx; Weytjens' course texts) and Alan Belkin's craft-centred approach to composition.
 

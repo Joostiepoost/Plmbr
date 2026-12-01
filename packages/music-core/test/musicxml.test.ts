@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Chorale, type Slice, P, parseKey, frac, toMusicXML } from "@plmbr/music-core";
+import { type Chorale, type Slice, P, parseKey, frac, toMusicXML } from "@plmmr/music-core";
 
 function chorale(cols: string[], durs: [number, number][], key = "C", beats = 4, phraseEndAt: number[] = []): Chorale {
   let on = frac(0);

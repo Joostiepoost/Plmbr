@@ -104,7 +104,7 @@ def build(no, page, fifths, mode, time, task, clef, body, src):
            '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n'
            f'<score-partwise version="4.0"><work><work-number>{no}</work-number><work-title>Geeurickx {no}</work-title></work>'
            f'<identification><creator type="composer">E. Geeurickx</creator><source>{escape(src)}, p. {page}, oef. {no}</source>'
-           '<encoding><software>plmbr gx2mxl2</software></encoding>'
+           '<encoding><software>plmmr gx2mxl2</software></encoding>'
            f'<miscellaneous><miscellaneous-field name="task">{task}</miscellaneous-field></miscellaneous></identification>'
            f'<part-list><score-part id="P1"><part-name>{part}</part-name></score-part></part-list><part id="P1">'
            + ''.join(out) + '</part></score-partwise>\n')

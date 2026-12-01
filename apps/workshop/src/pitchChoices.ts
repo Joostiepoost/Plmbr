@@ -1,5 +1,5 @@
-import { type Key, type Pitch, type PitchClass, type Voice, STEPS, midi, signatureAlter, degreePitchClass } from "@plmbr/music-core";
-import type { Profile } from "@plmbr/rules";
+import { type Key, type Pitch, type PitchClass, type Voice, STEPS, midi, signatureAlter, degreePitchClass } from "@plmmr/music-core";
+import type { Profile } from "@plmmr/rules";
 
 /** All octaves of the given pitch classes in and slightly around a voice's range, high to low. */
 export function pitchesOf(pcs: PitchClass[], profile: Profile, v: Voice): Pitch[] {

@@ -1,4 +1,4 @@
-import { parsePitch as P, type Voice } from "@plmbr/music-core";
+import { parsePitch as P, type Voice } from "@plmmr/music-core";
 import { type Profile, type RangeSpec, t } from "./types";
 
 const r = (low: string, high: string): RangeSpec => ({ low: P(low), high: P(high) });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EXERCISES, toTask, toChorale, UNITS } from "@plmbr/content";
-import { PROFILES_BY_ID, solve, check } from "@plmbr/rules";
+import { EXERCISES, toTask, toChorale, UNITS } from "@plmmr/content";
+import { PROFILES_BY_ID, solve, check } from "@plmmr/rules";
 
 describe("exercises", () => {
   for (const ex of EXERCISES) {

@@ -21,5 +21,5 @@ export const SOURCES: Record<SourceId, { short: string; full: string }> = {
   "van-wuytsewinkel": { short: "Van Wuytsewinkel", full: "Luc Van Wuytsewinkel, Harmonieleer." },
   elementa: { short: "Elementa", full: "Yves Senden, Elementa 1 (English version, 2018)." },
   belkin: { short: "Belkin", full: "Alan Belkin, Musical Composition: Craft and Art. Yale UP, 2018." },
-  project: { short: "Plmbr", full: "Harmony & Composition Lab project decision (teacher-approved profile)." },
+  project: { short: "Plmmr", full: "Harmony & Composition Lab project decision (teacher-approved profile)." },
 };

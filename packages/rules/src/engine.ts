@@ -22,7 +22,7 @@ import {
   sameChord,
   simpleNumber,
   describeInterval,
-} from "@plmbr/music-core";
+} from "@plmmr/music-core";
 import { RULES_BY_ID } from "./catalogue";
 import {
   type AnalysisContext,

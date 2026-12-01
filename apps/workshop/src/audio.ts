@@ -1,4 +1,4 @@
-import { type Chorale, type Voice, VOICES, fracToNumber, midi } from "@plmbr/music-core";
+import { type Chorale, type Voice, VOICES, fracToNumber, midi } from "@plmmr/music-core";
 
 /**
  * Minimal Web Audio playback: one soft organ-like tone per voice. No samples, no dependency —

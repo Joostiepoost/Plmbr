@@ -1,4 +1,4 @@
-import type { ChordSpec, ChordRole, Pitch, Voice, Key, Chorale, Inversion } from "@plmbr/music-core";
+import type { ChordSpec, ChordRole, Pitch, Voice, Key, Chorale, Inversion } from "@plmmr/music-core";
 
 export type Lang = "en" | "nl";
 export type L10n = Record<Lang, string>;

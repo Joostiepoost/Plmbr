@@ -1,4 +1,4 @@
-# Plmbr construction plan — following Geeurickx and the Weytjens course texts
+# Plmmr construction plan — following Geeurickx and the Weytjens course texts
 
 Version 0.2 · 30 November 2026 · status: proposal for teacher review
 
@@ -16,7 +16,7 @@ The harmonic spine follows **Emmanuel Geeurickx, *Functionele Harmonie* I–II**
 Two observations from Geeurickx's preface (p. VII–IX) shape the whole design:
 
 1. *Harmony as three forces*: vertical structure (stacking in thirds), horizontal connection (seconds → melodic lines), functional direction (fifths → cadence and modulation). The feedback engine is organised the same way: **vertical**, **connection/melodic** and **functional/task** checks.
-2. *No figured bass*: Geeurickx omits figures on purpose to stimulate the student's own invention, and lets the teacher add a figure "here and there" when a student is stuck. Plmbr turns that into a **hint ladder**: (1) where to look → (2) a figure or Roman numeral for that chord → (3) the rule and its rationale → (4) one verified connection from a solver solution. Exam mode disables the ladder.
+2. *No figured bass*: Geeurickx omits figures on purpose to stimulate the student's own invention, and lets the teacher add a figure "here and there" when a student is stuck. Plmmr turns that into a **hint ladder**: (1) where to look → (2) a figure or Roman numeral for that chord → (3) the rule and its rationale → (4) one verified connection from a solver solution. Exam mode disables the ladder.
 
 Geeurickx also introduces simple figuration (p. 40 ff.) and chromatic alteration (p. 17) early "to develop a supple musical way of writing", and leaves out the diminished triad on VII as an independent root-position chord. The plan keeps both choices.
 

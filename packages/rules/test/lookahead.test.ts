@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Chorale, type Slice, type Voice, P, parseKey, parseNumeral, frac, pitchToString } from "@plmbr/music-core";
-import { lookahead, choiceSafety, PROFILE_GEURICKX_STRICT as STRICT } from "@plmbr/rules";
+import { type Chorale, type Slice, type Voice, P, parseKey, parseNumeral, frac, pitchToString } from "@plmmr/music-core";
+import { lookahead, choiceSafety, PROFILE_GEURICKX_STRICT as STRICT } from "@plmmr/rules";
 
 /** Columns "S A T B" with "_" for an empty voice. */
 function ch(key: string, cols: [string, string?][]): Chorale {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { P, interval, intervalName, midi, parseKey, degreePitchClass, chordMembers, parseNumeral, identifyChord, signatureCount, keySpec, numeralLabel } from "@plmbr/music-core";
+import { P, interval, intervalName, midi, parseKey, degreePitchClass, chordMembers, parseNumeral, identifyChord, signatureCount, keySpec, numeralLabel } from "@plmmr/music-core";
 
 describe("pitch", () => {
   it("computes MIDI with C4 = 60", () => {

@@ -1,4 +1,4 @@
-# Plmbr — software development & design strategy
+# Plmmr — software development & design strategy
 
 Status: proposal v0.2 (30 Nov 2026). Decisions marked **[decided]** are implemented in this repository; **[proposed]** needs teacher/maintainer approval; **[later]** is deliberately deferred.
 

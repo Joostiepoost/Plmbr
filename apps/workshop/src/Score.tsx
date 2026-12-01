@@ -13,8 +13,8 @@ import {
   VexFlow,
   type Tickable,
 } from "vexflow/bravura";
-import { type Chorale, type Voice, type Pitch, VOICES, keySpec, signatureAlter, fracToNumber, pitchLabel, pitchToString } from "@plmbr/music-core";
-import type { Severity, PredictionKind, ChoiceSafety } from "@plmbr/rules";
+import { type Chorale, type Voice, type Pitch, VOICES, keySpec, signatureAlter, fracToNumber, pitchLabel, pitchToString } from "@plmmr/music-core";
+import type { Severity, PredictionKind, ChoiceSafety } from "@plmmr/rules";
 
 export type Theme = "light" | "dark";
 
