@@ -66,6 +66,11 @@ const STRINGS = {
     nl: "Download deze oefening als MusicXML voor MuseScore, Dorico, Sibelius of Finale (layout zoals getoond; lege noten worden rusten).",
   },
   exported: { en: "Exported", nl: "Geëxporteerd" },
+  exportColor: { en: "Export: own notes in colour", nl: "Export: eigen noten in kleur" },
+  exportColorHelp: {
+    en: "In the MusicXML file, the notes you wrote are blue and the given notes black. Remembered per mode (on by default in practice and exam).",
+    nl: "In het MusicXML-bestand staan je eigen noten in blauw, de gegeven noten in zwart. Onthouden per modus (standaard aan in oefen- en examenmodus).",
+  },
   exportOpen: { en: "open it in MuseScore (File › Open). No download?", nl: "open het in MuseScore (Bestand › Openen). Geen download?" },
   copyInstead: { en: "Copy the MusicXML instead", nl: "Kopieer de MusicXML" },
   copied: { en: "copied — paste into a .musicxml file", nl: "gekopieerd — plak in een .musicxml-bestand" },

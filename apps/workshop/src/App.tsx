@@ -26,6 +26,8 @@ interface Store {
   mode: Mode;
   /** Pitch menus offer only tones of the chord(s) still possible in that column. */
   chordTonesOnly: boolean;
+  /** Colour the student's own notes in the MusicXML export, per mode (default: on in practice and exam, off in guided). */
+  exportColor?: Partial<Record<"practice" | "live" | "exam", boolean>>;
   notation: "grand" | "choral";
   theme: Theme;
   /** Guided mode: how far ahead the editor looks (0 = off … 3 = also warnings and safe notes). */
@@ -286,6 +288,7 @@ export function App() {
     }
   };
 
+  const exportColor = store.exportColor?.[mode] ?? mode !== "live";
   const exportMusicXml = () => {
     const xml = toMusicXML(chorale, {
       layout: store.notation,
@@ -294,6 +297,7 @@ export function App() {
       numerals: chorale.slices.map((_, i) => givenNumerals[i] ?? labels[i] ?? null),
       voiceNames: voiceNames as [string, string, string, string],
       given,
+      studentColor: exportColor ? "#1D6FA3" : undefined,
     });
     const name = `plmbr-${ex.id}.musicxml`;
     try {
@@ -579,6 +583,14 @@ export function App() {
               <label className="check">
                 <input type="checkbox" checked={store.chordTonesOnly} onChange={(e) => setStore((s) => ({ ...s, chordTonesOnly: e.target.checked }))} />
                 <span>{tr(lang, "chordTonesOnly")}</span>
+              </label>
+              <label className="check" title={tr(lang, "exportColorHelp")}>
+                <input
+                  type="checkbox"
+                  checked={exportColor}
+                  onChange={(e) => setStore((s) => ({ ...s, exportColor: { ...s.exportColor, [mode]: e.target.checked } }))}
+                />
+                <span>{tr(lang, "exportColor")}</span>
               </label>
             </div>
             <p className="help" id="entry-help">{tr(lang, "keyboardHelp")}</p>
