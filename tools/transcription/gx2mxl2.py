@@ -52,11 +52,13 @@ def build(no, page, fifths, mode, time, task, clef, body, src):
     ka = key_alters(fifths)
     errs, out, notes = [], [], []
     tied_in = False
+    pickup = sum(n['dur'] for n in bars[0]) < bar_len
     for i, ns in enumerate(bars, 1):
         tot = sum(n['dur'] for n in ns)
-        if tot != bar_len:
+        if tot != bar_len and not (i == 1 and pickup):
             errs.append(f"bar {i}: {tot}/{bar_len} divisions")
-        m = [f'<measure number="{i}">']
+        num = i - 1 if pickup else i
+        m = [f'<measure number="{num}"' + (' implicit="yes"' if (pickup and i == 1) else '') + '>']
         if i == 1:
             ts = f' symbol="{sym}"' if sym else ''
             cs, cl = CLEF[clef]
@@ -107,7 +109,7 @@ def build(no, page, fifths, mode, time, task, clef, body, src):
            f'<part-list><score-part id="P1"><part-name>{part}</part-name></score-part></part-list><part id="P1">'
            + ''.join(out) + '</part></score-partwise>\n')
     optional = [k + 1 for k, n in enumerate(notes) if n['breath'] == ',?']
-    meta = dict(no=int(no), page=page, key=fifths, mode=mode, time=time, task=task, clef=clef, bars=len(bars),
+    meta = dict(no=int(no), page=page, pickup=pickup, key=fifths, mode=mode, time=time, task=task, clef=clef, bars=len(bars),
                 notes=len(notes), breaths=sum(1 for n in notes if n['breath']), optionalBreathNotes=optional)
     return xml, errs, meta
 
