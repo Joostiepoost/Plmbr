@@ -1,7 +1,6 @@
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, midi, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass } from "@plmbr/music-core";
-import {
-  type Diagnostic,
+import { type Diagnostic,
   type Lang,
   type Severity,
   PROFILES,
@@ -12,8 +11,7 @@ import {
   candidateChords,
   check,
   solve,
-  summarize,
-} from "@plmbr/rules";
+  summarize, lookahead, choiceSafety, type LookaheadLevel, type Prediction, type ChoiceSafety } from "@plmbr/rules";
 import { EXERCISES, EXERCISES_BY_ID, UNITS, type Exercise, type Realization, emptyRealization, givenMask, toChorale, toTask } from "@plmbr/content";
 import { Score, type Entry, type Theme } from "./Score";
 import { choicesFor, stepChoice } from "./pitchChoices";
@@ -30,6 +28,8 @@ interface Store {
   chordTonesOnly: boolean;
   notation: "grand" | "choral";
   theme: Theme;
+  /** Guided mode: how far ahead the editor looks (0 = off … 3 = also warnings and safe notes). */
+  lookahead: LookaheadLevel;
   current: string;
   profiles: Record<string, string>;
   work: Record<string, StoredWork>;
@@ -38,7 +38,7 @@ interface Store {
 const STORAGE_KEY = "plmbr.workshop.v1";
 
 function loadStore(): Store {
-  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", chordTonesOnly: true, notation: "grand", theme: "dark", current: EXERCISES[0]!.id, profiles: {}, work: {} };
+  const fallback: Store = { lang: navigator.language?.startsWith("nl") ? "nl" : "en", mode: "practice", chordTonesOnly: true, notation: "grand", theme: "dark", lookahead: 1, current: EXERCISES[0]!.id, profiles: {}, work: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
@@ -135,6 +135,19 @@ export function App() {
   const chorale = useMemo(() => toChorale(ex, real, labels), [ex, real, labels]);
   const live = useMemo(() => check(chorale, profile, { sopranoGiven: ex.mode === "given-soprano" }), [chorale, profile, ex.mode]);
   const diagnostics: Diagnostic[] | null = mode === "live" ? live.diagnostics : checked;
+  const level: LookaheadLevel = mode === "live" ? (store.lookahead ?? 1) : 0;
+  const predictions: Prediction[] = useMemo(() => (level ? lookahead(chorale, profile, { level, given }) : []), [chorale, profile, level, given]);
+  const foreMarks = useMemo(() => {
+    const m = new Map<string, Prediction["kind"]>();
+    const rank = { "dead-end": 3, "dead-end-later": 2, "forced-warning": 1 } as const;
+    for (const p of predictions)
+      for (const nt of p.notes) {
+        const k = `${nt.slice}-${nt.voice}`;
+        const cur = m.get(k);
+        if (!cur || rank[p.kind] > rank[cur]) m.set(k, p.kind);
+      }
+    return m;
+  }, [predictions]);
 
   const update = useCallback(
     (fn: (r: Realization, l: (string | null)[]) => void) => {
@@ -219,6 +232,14 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [update, lang],
   );
+  const safety = useMemo<(ChoiceSafety[] | null)[] | null>(() => {
+    if (level < 3 || !activeVoice) return null;
+    const v = activeVoice;
+    return chorale.slices.map((_, i) => {
+      const opts = optionsFor(v, i);
+      return opts ? choiceSafety(chorale, profile, i, v, opts) : null;
+    });
+  }, [level, activeVoice, chorale, profile, optionsFor]);
   const entry: Entry | null = useMemo(() => {
     if (!activeVoice) return null;
     const v = activeVoice;
@@ -229,9 +250,10 @@ export function App() {
       onPick: (i, p) => setNote(v, i, p),
       describe: (i, p) => `${voiceNames[VOICES.indexOf(v)]}, ${tr(lang, "chordN").toLowerCase()} ${i + 1}: ${pitchLabel(p)}`,
       outOfRange: (p) => midi(p) < midi(profile.ranges[v].low) || midi(p) > midi(profile.ranges[v].high),
+      safety: level >= 3 ? safety : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeVoice, chorale, optionsFor, values, setNote, lang, profile]);
+  }, [activeVoice, chorale, optionsFor, values, setNote, lang, profile, level, safety]);
 
   const onScoreKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const n = ex.events.length;
@@ -302,6 +324,21 @@ export function App() {
               <option value="exam">{tr(lang, "modeExam")}</option>
             </select>
           </label>
+          {mode === "live" && (
+            <label className="lookahead" title={tr(lang, `ahead${store.lookahead ?? 1}Help` as never)}>
+              <span>{tr(lang, "lookahead")}</span>
+              <input
+                type="range"
+                min={0}
+                max={3}
+                step={1}
+                value={store.lookahead ?? 1}
+                aria-valuetext={tr(lang, `ahead${store.lookahead ?? 1}` as never)}
+                onChange={(e) => setStore((s) => ({ ...s, lookahead: Number(e.target.value) as LookaheadLevel }))}
+              />
+              <span className="lookahead-value">{tr(lang, `ahead${store.lookahead ?? 1}` as never)}</span>
+            </label>
+          )}
           <label>
             <span>{tr(lang, "profile")}</span>
             <select value={profile.id} onChange={(e) => setStore((s) => ({ ...s, profiles: { ...s.profiles, [ex.id]: e.target.value } }))}>
@@ -445,6 +482,7 @@ export function App() {
               <Score
                 theme={store.theme}
                 entry={entry}
+                foreMarks={foreMarks}
                 chorale={chorale}
                 given={given}
                 numerals={scoreNumerals}
@@ -530,6 +568,34 @@ export function App() {
                 <strong>💡 {locus(diagnostics[hintIndex])}</strong>
                 <p>{diagnostics[hintIndex].hint?.[lang] ?? RULES_BY_ID[diagnostics[hintIndex].ruleId]?.name[lang]}</p>
                 <p className="muted">{tr(lang, "hintsIntro")}</p>
+              </div>
+            )}
+            {predictions.length > 0 && (
+              <div className="ahead">
+                <h3>
+                  <span aria-hidden="true">◇</span> {tr(lang, "aheadTitle")}
+                </h3>
+                <ul className="ahead-list">
+                  {predictions.map((p, k) => (
+                    <li key={k} className={`ahead-item kind-${p.kind}`}>
+                      <button type="button" className="link" onClick={() => setSelected(p.slices[p.slices.length - 1] ?? 0)}>
+                        {tr(lang, p.kind === "forced-warning" ? "aheadWarn" : "aheadDead")} · {tr(lang, "chordN")} {p.slices.map((x) => x + 1).join("–")}
+                      </button>
+                      <p>{p.message[lang]}</p>
+                      {p.notes.length > 0 && (
+                        <p className="muted">
+                          {tr(lang, "aheadCause")}:{" "}
+                          {p.notes
+                            .map((nt) => {
+                              const pp = chorale.slices[nt.slice]?.pitches[nt.voice];
+                              return `${voiceNames[VOICES.indexOf(nt.voice)]} ${nt.slice + 1}${pp ? ` (${pitchLabel(pp)})` : ""}`;
+                            })
+                            .join(", ")}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {diagnostics && counts && counts.error - incomplete === 0 && counts.warning === 0 && incomplete === 0 && (

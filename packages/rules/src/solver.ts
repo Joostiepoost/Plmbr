@@ -47,10 +47,20 @@ function vocabChords(profile: Profile): ChordSpec[] {
   return out;
 }
 
-const BLOCKING = (forbidWarnings: boolean): Set<Severity> => new Set(forbidWarnings ? ["error", "warning"] : ["error"]);
+export const BLOCKING = (forbidWarnings: boolean): Set<Severity> => new Set(forbidWarnings ? ["error", "warning"] : ["error"]);
 
-/** Enumerate complete voicings for one slice that pass all vertical checks. */
-function sliceCandidates(base: Chorale, profile: Profile, i: number, prefix: Slice[], blocking: Set<Severity>): { slice: Slice; cost: number }[] {
+/**
+ * Enumerate complete voicings for one slice that pass all vertical checks.
+ * `suffix` (the slices after i) only matters for checks that depend on the position in the piece (final chord).
+ */
+export function sliceCandidates(
+  base: Chorale,
+  profile: Profile,
+  i: number,
+  prefix: Slice[],
+  blocking: Set<Severity>,
+  suffix: Slice[] = [],
+): { slice: Slice; cost: number }[] {
   const given = base.slices[i]!;
   const key = base.key;
   const chords = given.chord ? [given.chord] : vocabChords(profile);
@@ -78,7 +88,7 @@ function sliceCandidates(base: Chorale, profile: Profile, i: number, prefix: Sli
           for (const s of opts.S) {
             if (midi(s) < midi(a) || midi(s) - midi(a) > 12) continue;
             const slice: Slice = { ...given, chord: given.chord ?? chord, pitches: { S: s, A: a, T: t, B: b } };
-            const chorale: Chorale = { ...base, slices: [...prefix, slice] };
+            const chorale: Chorale = { ...base, slices: [...prefix, slice, ...suffix] };
             const ctx: AnalysisContext = makeContext(chorale, profile);
             const col = newCollector(profile);
             checkVertical(ctx, i, col);

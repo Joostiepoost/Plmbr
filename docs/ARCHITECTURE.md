@@ -85,3 +85,19 @@ Statuses: `error`, `warning`, `suggestion`, `alternative` (= accepted under the 
 | 3 | Two-part counterpoint lab, motive lab, text & voice lab (pilot "from three chords to a song") | Students complete the five musical states of the pilot |
 | 4 | Accounts, submissions, teacher review, progress | Pilot with one class |
 | 5 | Units U6–U17, accompaniment lab, song studio, repertoire atelier (Verovio) | Full course support |
+
+## Look-ahead feedback (guided mode)
+
+`packages/rules/src/lookahead.ts` predicts problems before they are written. It never reports a rule violation
+itself; it tells the student that what is written so far makes one unavoidable. A slider in the workshop sets the level:
+
+| Level | Name | What it checks |
+| --- | --- | --- |
+| 0 | off | nothing beyond the ordinary live checks |
+| 1 | next chord | for each pair of neighbouring chords with an empty voice: can it still be completed without an error? (exhaustive over the vertical candidates of both chords, smooth voice-leading first) |
+| 2 | whole exercise | also runs the solver with every written note fixed; if no error-free completion exists, finds the first chord where a prefix stops being completable |
+| 3 | + warnings, safe notes | also flags pairs that can only be completed with a warning, and grades every clickable note (`choiceSafety`) as safe / weak / dead end |
+
+Blame: a written (non-given) note is reported as the cause when removing it alone reopens a clean completion.
+Look-ahead marks are purple dotted rings (amber dashed for "weak connection ahead"), never colour alone; the
+feedback panel explains each one in words. Typical cost in the workshop: a few tens of milliseconds per edit.

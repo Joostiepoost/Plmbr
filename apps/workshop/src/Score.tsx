@@ -14,7 +14,7 @@ import {
   type Tickable,
 } from "vexflow/bravura";
 import { type Chorale, type Voice, type Pitch, VOICES, keySpec, signatureAlter, fracToNumber, pitchLabel, pitchToString } from "@plmbr/music-core";
-import type { Severity } from "@plmbr/rules";
+import type { Severity, PredictionKind, ChoiceSafety } from "@plmbr/rules";
 
 export type Theme = "light" | "dark";
 
@@ -26,6 +26,8 @@ export interface Palette {
   selectFill: string;
   playFill: string;
   hoverFill: string;
+  /** Look-ahead (predicted) problems: distinct from the four severities. */
+  ahead: string;
   sev: Record<Severity, string>;
 }
 
@@ -38,6 +40,7 @@ export const PALETTES: Record<Theme, Palette> = {
     selectFill: "rgba(29,75,92,0.09)",
     playFill: "rgba(46,125,79,0.16)",
     hoverFill: "rgba(44,106,128,0.10)",
+    ahead: "#7a3fc4",
     sev: { error: "#b3261e", warning: "#a15c00", suggestion: "#2f5d8a", alternative: "#2e7d4f" },
   },
   dark: {
@@ -48,6 +51,7 @@ export const PALETTES: Record<Theme, Palette> = {
     selectFill: "rgba(134,195,214,0.08)",
     playFill: "rgba(99,196,142,0.16)",
     hoverFill: "rgba(134,195,214,0.10)",
+    ahead: "#C3A6F5",
     sev: { error: "#F2897F", warning: "#E3A452", suggestion: "#9DBDE0", alternative: "#63C48E" },
   },
 };
@@ -62,6 +66,8 @@ export interface Entry {
   describe: (i: number, p: Pitch) => string;
   /** Outside the singing range of the profile: still clickable, drawn fainter. */
   outOfRange: (p: Pitch) => boolean;
+  /** Look-ahead level 3: per column, per option, what writing that note would lead to. */
+  safety?: (ChoiceSafety[] | null)[] | null;
 }
 
 interface Props {
@@ -78,6 +84,8 @@ interface Props {
   layout?: "grand" | "choral";
   theme?: Theme;
   entry?: Entry | null;
+  /** Notes that make a later error (or weak connection) unavoidable, keyed "i-V". */
+  foreMarks?: Map<string, PredictionKind>;
 }
 
 const DUR: Record<string, { code: string; dots: number }> = {
@@ -112,7 +120,7 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
 }
 
 /** SATB rendering with VexFlow: grand staff (S/T stems up, A/B down) or four choral staves. */
-export function Score({ chorale, given, numerals, noteMarks, columnMarks, selected, playing, onSelect, label, layout = "grand", theme = "light", entry }: Props) {
+export function Score({ chorale, given, numerals, noteMarks, columnMarks, selected, playing, onSelect, label, layout = "grand", theme = "light", entry, foreMarks }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [fontsReady, setFontsReady] = useState(false);
   const [width, setWidth] = useState(800);
@@ -273,7 +281,7 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
     xs.forEach((x, i) => {
       const num = numerals?.[i];
       if (!num) return;
-      const tx = el("text", { x, y: numY, "text-anchor": "middle", class: "numeral", style: `fill:${pal.ink}` });
+      const tx = el("text", { x, y: numY, "text-anchor": "middle", class: "numeral", style: `fill:${pal.ink};stroke:none` });
       tx.textContent = num;
       svg.appendChild(tx);
     });
@@ -284,8 +292,27 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
       svg.setAttribute("viewBox", `0 0 ${W} ${Hfit}`);
     }
 
+    // Look-ahead rings around notes that lead into a dead end (dotted) or a weak connection (dashed).
+    foreMarks?.forEach((kind, k) => {
+      const [is, v] = k.split("-") as [string, Voice];
+      const i = Number(is);
+      const p = chorale.slices[i]?.pitches[v];
+      if (!p) return;
+      const x = xs[i]!;
+      const y = staveOf[v].getYForNote(staffLine(p, clefOf(v), shiftOf(v)));
+      const col = kind === "forced-warning" ? pal.sev.warning : pal.ahead;
+      const g = el("g", { class: `ahead-ring kind-${kind}` });
+      const title = el("title", {});
+      title.textContent = kind;
+      g.append(
+        title,
+        el("circle", { cx: x - 1, cy: y, r: 12, fill: col, "fill-opacity": 0.12, stroke: col, "stroke-width": 2.2, "stroke-dasharray": kind === "forced-warning" ? "6 3" : "2 3", "stroke-linecap": "round" }),
+      );
+      svg.appendChild(g);
+    });
+
     // Click-to-enter layer: every allowed note of the active voice is a target; nothing else is clickable.
-    type Target = { i: number; p: Pitch; x: number; y: number; line: number };
+    type Target = { i: number; p: Pitch; x: number; y: number; line: number; safe: ChoiceSafety };
     const targets: Target[] = [];
     const layer = el("g", { class: "entry-layer" });
     const colLayers: SVGGElement[] = [];
@@ -302,7 +329,7 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
         for (const p of opts) {
           const line = staffLine(p, clefOf(v), shiftOf(v));
           const y = st.getYForNote(line);
-          targets.push({ i, p, x, y, line });
+          targets.push({ i, p, x, y, line, safe: entry.safety?.[i]?.[opts.indexOf(p)] ?? "safe" });
           const cur = entry.current[i];
           const isCur = !!cur && pitchToString(cur) === pitchToString(p);
           // ledger-line stubs so positions above/below the staff read correctly
@@ -310,15 +337,20 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
           if (line <= 0) for (let l = 0; l >= Math.ceil(line); l--) ledgers.push(l);
           if (line >= 6) for (let l = 6; l <= Math.floor(line); l++) ledgers.push(l);
           const soft = entry.outOfRange(p);
+          const safe = entry.safety?.[i]?.[opts.indexOf(p)] ?? "safe";
+          const tcol = safe === "dead-end" ? pal.ahead : safe === "warning" ? pal.sev.warning : pal.target;
           for (const l of ledgers) g.appendChild(el("line", { x1: x - 8, x2: x + 8, y1: st.getYForNote(l), y2: st.getYForNote(l), stroke: pal.target, "stroke-opacity": 0.3, "stroke-width": 1 }));
           if (!isCur)
             g.appendChild(
               el("ellipse", {
-                cx: x, cy: y, rx: 5.2, ry: 3.8, transform: `rotate(-20 ${x} ${y})`, fill: "none", stroke: pal.target,
-                "stroke-width": 1.2, "stroke-opacity": soft ? 0.35 : 0.8, ...(soft ? { "stroke-dasharray": "2 2" } : {}),
+                cx: x, cy: y, rx: 5.2, ry: 3.8, transform: `rotate(-20 ${x} ${y})`, fill: "none", stroke: tcol,
+                "stroke-width": safe === "safe" ? 1.2 : 1.6, "stroke-opacity": soft ? 0.35 : 0.85, ...(soft ? { "stroke-dasharray": "2 2" } : {}),
                 "data-target": `${i}:${pitchToString(p)}`,
+                "data-safety": safe,
               }),
             );
+          if (!isCur && safe === "dead-end")
+            g.appendChild(el("line", { x1: x - 6, y1: y + 5, x2: x + 6, y2: y - 5, stroke: pal.ahead, "stroke-width": 1.4, "stroke-linecap": "round" }));
         }
       });
       svg.appendChild(layer);
@@ -353,14 +385,15 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
       }
       const [l, r] = bounds[t.i]!;
       ghost.appendChild(el("rect", { x: l, y: top, width: r - l, height: bottom - top, rx: 6, fill: pal.hoverFill, stroke: "none" }));
-      ghost.appendChild(el("ellipse", { cx: t.x, cy: t.y, rx: 6.6, ry: 4.9, transform: `rotate(-20 ${t.x} ${t.y})`, fill: pal.target, "fill-opacity": 0.6, stroke: "none" }));
+      const gcol = t.safe === "dead-end" ? pal.ahead : t.safe === "warning" ? pal.sev.warning : pal.target;
+      ghost.appendChild(el("ellipse", { cx: t.x, cy: t.y, rx: 6.6, ry: 4.9, transform: `rotate(-20 ${t.x} ${t.y})`, fill: gcol, "fill-opacity": 0.6, stroke: "none" }));
       if (t.p.alter !== signatureAlter(chorale.key, t.p.step)) {
         const a = el("text", { x: t.x - 16, y: t.y + 5, "text-anchor": "middle", "font-size": 15, fill: pal.target });
         a.textContent = ACC_TEXT[t.p.alter] ?? "";
         ghost.appendChild(a);
       }
-      const tag = el("text", { x: t.x, y: top - 10, "text-anchor": "middle", class: "entry-tag", style: `fill:${pal.target}` });
-      tag.textContent = pitchLabel(t.p);
+      const tag = el("text", { x: t.x, y: top - 10, "text-anchor": "middle", class: "entry-tag", style: `fill:${gcol};stroke:none` });
+      tag.textContent = pitchLabel(t.p) + (t.safe === "dead-end" ? " ◇✕" : t.safe === "warning" ? " ◇!" : "");
       ghost.appendChild(tag);
       ghost.setAttribute("visibility", "visible");
       svg.style.cursor = "pointer";
@@ -408,7 +441,7 @@ export function Score({ chorale, given, numerals, noteMarks, columnMarks, select
       svg.removeEventListener("mouseleave", onLeave);
       svg.removeEventListener("click", onClick);
     };
-  }, [chorale, given, numerals, noteMarks, columnMarks, selected, playing, fontsReady, width, label, onSelect, layout, theme, entry]);
+  }, [chorale, given, numerals, noteMarks, columnMarks, selected, playing, fontsReady, width, label, onSelect, layout, theme, entry, foreMarks]);
 
   return <div className="score" ref={host} />;
 }
