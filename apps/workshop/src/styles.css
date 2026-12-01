@@ -267,3 +267,5 @@ code { font-family: var(--mono); font-size: 12px; background: var(--given); padd
 .ahead-item p { margin: 2px 0 0; font-size: 13.5px; }
 .ahead-item .link { color: var(--ahead); font-weight: 650; padding: 0; }
 .ahead-item.kind-forced-warning .link { color: var(--warning); }
+
+.export-note { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

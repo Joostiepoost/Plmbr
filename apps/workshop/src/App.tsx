@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, midi, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass } from "@plmbr/music-core";
+import { type Pitch, type PitchClass, type Voice, VOICES, bassRole, chordMembers, keyLabel, midi, numeralLabel, parsePitch, pitchLabel, pitchToString, samePitchClass, toMusicXML } from "@plmbr/music-core";
 import { type Diagnostic,
   type Lang,
   type Severity,
@@ -101,6 +101,7 @@ export function App() {
   const [bpm, setBpm] = useState(72);
   const [activeVoice, setActiveVoice] = useState<Voice | null>(null);
   const [announce, setAnnounce] = useState("");
+  const [exported, setExported] = useState<{ name: string; xml: string; copied: boolean } | null>(null);
 
   useEffect(() => {
     try {
@@ -285,6 +286,41 @@ export function App() {
     }
   };
 
+  const exportMusicXml = () => {
+    const xml = toMusicXML(chorale, {
+      layout: store.notation,
+      title: ex.title[lang],
+      credit: `Plmbr · ${ex.id}`,
+      numerals: chorale.slices.map((_, i) => givenNumerals[i] ?? labels[i] ?? null),
+      voiceNames: voiceNames as [string, string, string, string],
+      given,
+    });
+    const name = `plmbr-${ex.id}.musicxml`;
+    try {
+      const url = URL.createObjectURL(new Blob([xml], { type: "application/vnd.recordare.musicxml+xml" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch {
+      /* the copy fallback below still works */
+    }
+    setExported({ name, xml, copied: false });
+    setAnnounce(`${tr(lang, "exported")}: ${name}`);
+  };
+  const copyMusicXml = async () => {
+    if (!exported) return;
+    try {
+      await navigator.clipboard.writeText(exported.xml);
+      setExported({ ...exported, copied: true });
+    } catch {
+      setExported({ ...exported, copied: false });
+    }
+  };
+
   const counts = diagnostics ? summarize(diagnostics) : null;
   const incomplete = diagnostics?.filter((d) => d.ruleId === "task.complete").length ?? 0;
   const firstHintable = diagnostics?.findIndex((d) => (d.severity === "error" || d.severity === "warning") && d.ruleId !== "task.complete") ?? -1;
@@ -446,6 +482,9 @@ export function App() {
                 <span>{bpm}</span>
               </label>
               <span className="spacer" />
+              <button type="button" className="btn" onClick={exportMusicXml} title={tr(lang, "exportHelp")}>
+                ⤓ MusicXML
+              </button>
               <button type="button" className="btn" onClick={() => update((r, l) => {
                 for (const v of VOICES) r[v] = r[v].map(() => null);
                 l.fill(null);
@@ -456,6 +495,18 @@ export function App() {
                 ✓ {tr(lang, "check")}
               </button>
             </div>
+
+            {exported && (
+              <p className="export-note">
+                ⤓ {tr(lang, "exported")}: <code>{exported.name}</code> — {tr(lang, "exportOpen")}{" "}
+                <button type="button" className="link" onClick={copyMusicXml}>
+                  {exported.copied ? `✓ ${tr(lang, "copied")}` : tr(lang, "copyInstead")}
+                </button>
+                <button type="button" className="link" aria-label={tr(lang, "close")} onClick={() => setExported(null)}>
+                  ✕
+                </button>
+              </p>
+            )}
 
             <div className="voice-pick" role="group" aria-label={tr(lang, "editVoice")}>
               <span className="voice-pick-label">{tr(lang, "editVoice")}:</span>
